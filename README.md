@@ -10,9 +10,8 @@ Appli web auto-hébergée (**Atelier**) pour gérer une bibliothèque de modèle
 
 ```
 app/                  Interface Nuxt (Vue 3) — placeholder pour l'instant
-server/
-  api/                API REST (health, models…)
-  utils/db.ts         SQLite (better-sqlite3) + FTS5 trigramme (japonais/CJK)
+server/api/           API REST (health, models…)
+shared/db.ts          SQLite (better-sqlite3) + FTS5 trigramme — partagée entre l'API et le robot
 robot/
   index.ts            Point d'entrée : scan au démarrage puis chaque nuit
   inventory.ts        Inventaire des dossiers de modèle (profondeur configurable)
@@ -22,22 +21,22 @@ Dockerfile            Un conteneur : Nitro + robot
 docker-compose.yml    Montage Unraid (parts, arrivee, appdata)
 ```
 
-## Démarrage en développement
+## Démarrage (Docker uniquement)
+
+L'application tourne dans **un seul conteneur Docker** qui porte l'interface, l'API et le robot. Pas besoin de Node ni de npm pour l'utiliser.
 
 ```bash
-cp .env.example .env   # ajuster les chemins
-npm install
-npm run dev            # interface sur http://localhost:3000
-npm run robot -- --once  # un passage d'inventaire complet
+docker compose up --build -d     # puis http://localhost:3000
 ```
+
+Avant : ajuster les chemins dans `docker-compose.yml` (bibliothèque, arrivée, appdata) — par défaut ceux d'Unraid :
+
+- `/mnt/user/medias/library/print` → bibliothèque + dossier d'arrivée
+- `/mnt/user/appdata/atelier` → base SQLite, dictionnaire de licences, cache
 
 Le robot écrit un `.meta3d.json` caché dans chaque dossier de modèle et alimente l'index SQLite (reconstructible). Il n'écrit rien d'autre dans la bibliothèque.
 
-## Docker
-
-```bash
-docker compose up --build -d
-```
+> Les scripts npm (`npm run dev`, `npm run robot`) existent pour les contributeurs qui modifient le code, pas pour l'usage quotidien.
 
 ## Principes fermes (rappel)
 

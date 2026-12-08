@@ -1,4 +1,4 @@
-import { getDb } from "~~/server/utils/db"
+import { getDb } from "~~/shared/db"
 
 /**
  * Liste des modèles, avec recherche optionnelle ?q=…

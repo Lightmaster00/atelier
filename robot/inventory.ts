@@ -1,6 +1,6 @@
 import { readdirSync, statSync } from "node:fs"
 import path from "node:path"
-import { getDb } from "../server/utils/db"
+import { getDb } from "../shared/db"
 import { config } from "./config"
 import { readMeta, writeMeta } from "./meta"
 import { buildDictionary, extractFromFolderName, readInfoNfo } from "./licenses"

@@ -18,7 +18,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/.output ./.output
-COPY robot ./robot
+COPY robot ./robot/
+COPY shared ./shared/
 COPY package.json tsconfig.json start.sh ./
 RUN chmod +x start.sh
 

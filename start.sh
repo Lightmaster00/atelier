@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Démarre l'API/interface (Nitro) et le robot dans le même conteneur.
 set -e
 
