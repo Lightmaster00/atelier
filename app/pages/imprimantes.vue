@@ -5,10 +5,27 @@ interface PrinterRow { id: number; name: string; technology: string; volume_x: n
 const printers = ref<PrinterRow[]>([])
 const showAdd = ref(false)
 const form = reactive({ name: "", technology: "fdm", volume_x: "", volume_y: "", volume_z: "", slicer: "" })
+
+// Catalogue de modèles : préremplit le formulaire à la sélection.
+interface CatalogEntry { name: string; technology: string; volume_x: number; volume_y: number; volume_z: number; slicer: string }
+const catalog = ref<CatalogEntry[]>([])
+const catalogChoice = ref("")
+
+function applyCatalog() {
+  const entry = catalog.value.find((c) => c.name === catalogChoice.value)
+  if (!entry) return
+  form.name = entry.name
+  form.technology = entry.technology
+  form.volume_x = String(entry.volume_x)
+  form.volume_y = String(entry.volume_y)
+  form.volume_z = String(entry.volume_z)
+  form.slicer = entry.slicer
+}
 const presetForms = reactive<Record<number, { name: string; layerHeight: string; secPerLayer: string }>>({})
 
 async function load() {
   printers.value = await $fetch("/api/printers")
+  catalog.value = await $fetch("/api/printers/catalog").catch(() => [])
 }
 onMounted(load)
 
@@ -84,6 +101,10 @@ async function removePreset(id: number) {
     <div class="panel">
       <button v-if="!showAdd" @click="showAdd = true">+ Imprimante</button>
       <div v-else style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center">
+        <select v-model="catalogChoice" @change="applyCatalog" style="border-color: var(--accent)">
+          <option value="">Catalogue : choisir un modèle…</option>
+          <option v-for="c in catalog" :key="c.name" :value="c.name">{{ c.name }} ({{ c.technology === "fdm" ? "FDM" : "résine" }})</option>
+        </select>
         <input v-model="form.name" placeholder="Nom (ex. Elegoo Saturn 4 Ultra)" />
         <select v-model="form.technology">
           <option value="fdm">FDM</option>
