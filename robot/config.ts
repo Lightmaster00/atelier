@@ -7,7 +7,7 @@ export const config = {
   libraryPath: process.env.ATELIER_LIBRARY_PATH ?? "",
   /** Watched arrival folder, e.g. /data/library/arrivee */
   arriveePath: process.env.ATELIER_ARRIVEE_PATH ?? "",
-  /** Base SQLite, vignettes, dictionnaire de licences */
+  /** SQLite database, thumbnails, license dictionary */
   appdata: process.env.ATELIER_APPDATA ?? "./appdata",
   /** Depth (in segments) of a model folder from the root.
    *  Default 4: Category / Creator / Collection / Model. */
@@ -17,7 +17,7 @@ export const config = {
   ollamaModel: process.env.ATELIER_OLLAMA_MODEL ?? "qwen2.5:3b",
   /** Below this score, the suggestion goes to the “To verify” queue. */
   aiThreshold: Number(process.env.ATELIER_AI_THRESHOLD ?? 0.7),
-  /** Garde-fou : nombre de suggestions IA par passage (appel lent). */
+  /** Guard: number of AI suggestions per pass (slow calls). */
   aiMaxPerScan: Number(process.env.ATELIER_AI_MAX_PER_SCAN ?? 50),
 }
 

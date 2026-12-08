@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Container resilience (Unraid)
+- Dockerfile now defaults `ATELIER_LIBRARY_PATH`, `ATELIER_ARRIVEE_PATH` and `ATELIER_APPDATA` to the standard mount points: mounting the volumes is enough, no extra environment variable required.
+- `start.sh`: the API/UI is the primary process — a robot exit (misconfiguration or crash) no longer stops the whole container.
+- Robot: the initial inventory retries every 5 minutes instead of crashing when the library share mounts late; arrival-folder watching starts immediately.
+
 ### Universal English project
 - Whole codebase, docs and Unraid template translated to English; API error messages and robot logs/notes now in English. English is the default UI language (French still auto-detected from the browser and available via the switcher).
 - Canonical enum values stored by the robot stay as-is (translated at display time); GHCR image reference lowercased in the Unraid template (`ghcr.io/lightmaster00/atelier`).

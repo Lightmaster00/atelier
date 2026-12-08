@@ -1,5 +1,5 @@
-# Skeleton — a single container: Nuxt UI (Nitro) + metadata robot.
-# TODO : durcir (utilisateur non-root, image finale sans toolchain de build).
+# Single container: Nuxt UI (Nitro) + metadata robot.
+# TODO: harden (non-root user, final image without the build toolchain).
 FROM node:22-bookworm-slim AS build
 
 # better-sqlite3 is native: a compile toolchain is needed at build time.
@@ -16,6 +16,11 @@ RUN npm run build
 FROM node:22-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
+# Defaults matching the standard container mounts (Unraid template, docker-compose):
+# mounting the volumes is enough, no extra environment variable required.
+ENV ATELIER_LIBRARY_PATH=/data/library/parts \
+    ATELIER_ARRIVEE_PATH=/data/library/arrivee \
+    ATELIER_APPDATA=/data/appdata
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/.output ./.output
 COPY robot ./robot/

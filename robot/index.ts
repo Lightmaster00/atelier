@@ -3,10 +3,10 @@ import { scanLibrary } from "./inventory"
 import { scanArrivee } from "./arrivee"
 
 /**
- * Robot entry point: a full pass at startup, then one
- * passage complet chaque nuit (le mtime des dossiers ne suffit pas pour
- * incremental pass — see design doc) + arrival-folder watching.
- * `--once` pour un test unique.
+ * Robot entry point: a full pass at startup (with retry — network mounts may
+ * appear after container start), then one full pass every night (folder mtimes
+ * are not enough for an incremental pass — see design doc) + arrival-folder
+ * watching. `--once` for a single test run.
  */
 
 async function runScan() {
@@ -29,27 +29,40 @@ async function main() {
   if (!assertConfig()) process.exit(1)
   console.log(`[robot] library: ${config.libraryPath} (model depth = ${config.modelDepth})`)
 
-  await runScan()
+  // Watched arrival folder — starts even if the library mount is late.
   runArrivee()
+  if (config.arriveePath) {
+    const interval = Number(process.env.ATELIER_ARRIVEE_INTERVAL ?? 60) * 1000
+    setInterval(runArrivee, interval)
+    console.log(`[robot] watching ${config.arriveePath} every ${interval / 1000}s`)
+  }
 
   if (process.argv.includes("--once")) {
+    await runScan()
     process.exit(0)
   }
 
-  // Passage complet chaque nuit.
+  // Initial full pass with retry: on Unraid the shares may mount after the
+  // container starts; a failed scan must not kill the robot.
+  const RETRY_MS = 5 * 60_000
+  for (;;) {
+    try {
+      await runScan()
+      break
+    } catch (err) {
+      console.error(`[robot] inventory failed: ${(err as Error).message} — retrying in ${RETRY_MS / 60_000} min`)
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
+    }
+  }
+
+  // Full pass every night.
   const DAY = 24 * 60 * 60 * 1000
   setInterval(() => {
     runScan().catch((err) => console.error("[robot] scan failed:", err))
     runArrivee()
   }, DAY)
 
-  // Watched arrival folder.
-  if (config.arriveePath) {
-    const interval = Number(process.env.ATELIER_ARRIVEE_INTERVAL ?? 60) * 1000
-    setInterval(runArrivee, interval)
-    console.log(`[robot] surveillance de ${config.arriveePath} toutes les ${interval / 1000} s`)
-  }
-  console.log("[robot] boucle en cours, prochain passage complet dans 24 h")
+  console.log("[robot] loop running, next full pass in 24 h")
 }
 
 main().catch((err) => {

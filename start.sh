@@ -11,4 +11,18 @@ nitro_pid=$!
 robot_pid=$!
 
 trap 'kill $nitro_pid $robot_pid 2>/dev/null' TERM INT
-wait -n $nitro_pid $robot_pid
+
+# The API/UI is the primary process: if it exits, the container stops.
+# A robot exit (misconfiguration or crash) only logs a warning — the web UI
+# must keep serving so the user can fix settings from the browser.
+status=0
+wait $nitro_pid || status=$?
+
+if kill -0 $robot_pid 2>/dev/null; then
+  echo "[start] API/UI exited (code $status) — stopping the robot." >&2
+  kill $robot_pid 2>/dev/null || true
+else
+  echo "[start] robot exited while the API/UI is still running (see logs above)." >&2
+fi
+
+exit $status
