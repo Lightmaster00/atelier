@@ -4,6 +4,11 @@ Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 
 ## Non publié
 
+### Géométrie 3MF et OBJ
+- Lecture serveur de la géométrie pour les maillages **OBJ** (faces en éventail, formats `v`, `v/v/t`, `v//t`) et **3MF** (`3D/3dmodel.model`, unités millimètre/pouce/mètre…) : dimensions, volume signé et « ça rentre » désormais disponibles pour ces formats, comme pour le STL.
+- Visionneuse 3D client étendue aux fichiers OBJ (three.js `OBJLoader`) ; bouton « Voir 3D » affiché pour STL et OBJ.
+- 5 nouveaux tests (parseurs OBJ/3MF + aiguille `parseMesh`) : 36 au total.
+
 ### Internationalisation FR/EN
 - Interface entièrement traduisible : dictionnaires `app/i18n/fr.ts` et `app/i18n/en.ts`, composable maison `useI18n` (aucune dépendance externe).
 - Sélecteur FR/EN dans la barre supérieure ; préférence persistée (localStorage) ; détection de la langue du navigateur au premier lancement (anglais → EN, sinon FR).

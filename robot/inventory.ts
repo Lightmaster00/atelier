@@ -1,7 +1,7 @@
 import { readdirSync, statSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { getDb } from "../shared/db"
-import { parseStl } from "../shared/geometry"
+import { parseMesh, PARSEABLE_MESH_EXTS } from "../shared/geometry"
 import { config } from "./config"
 import { readMeta, writeMeta } from "./meta"
 import { buildDictionary, extractFromFolderName, readInfoNfo } from "./licenses"
@@ -230,19 +230,19 @@ export async function scanLibrary(): Promise<ScanStats> {
             | undefined
           let bboxJson: string | null = null
           let volume: number | null = null
-          if (f.ext === ".stl" && f.size > 0 && f.size < 500 * 1024 * 1024) {
+          if (PARSEABLE_MESH_EXTS.has(f.ext) && f.size > 0 && f.size < 500 * 1024 * 1024) {
             const prev = prevFiles.get(f.rel)
             if (prev?.bbox_json && prev.size === f.size) {
               bboxJson = prev.bbox_json
               try { volume = JSON.parse(bboxJson).volumeMm3 ?? null } catch { /* ignore */ }
             } else {
               try {
-                const info = parseStl(readFileSync(f.abs))
+                const info = parseMesh(f.ext, readFileSync(f.abs))
                 if (info) {
                   bboxJson = JSON.stringify({ ...info, volumeMm3: Math.round(info.volumeMm3) })
                   volume = Math.round(info.volumeMm3)
                 }
-              } catch { /* STL illisible : dimensions plus tard */ }
+              } catch { /* maillage illisible : dimensions plus tard */ }
             }
           }
           const isImage = [".png", ".jpg", ".jpeg", ".webp", ".gif"].includes(f.ext) ? 1 : 0

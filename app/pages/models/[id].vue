@@ -4,6 +4,9 @@ interface Variant { id: number; name: string; kind: string }
 interface PrintRow { id: number; result: string; notes: string | null; est_amount: number | null; cost: number | null; printer_name: string | null; created_at: string }
 interface Printer { id: number; name: string; technology: string; presets: Array<{ id: number; name: string }> }
 
+// Formats affichables dans la visionneuse client (three.js).
+const VIEWABLE_EXTS = new Set([".stl", ".obj"])
+
 const { t, tCompleteness, tType, tFit, tResult } = useI18n()
 
 const route = useRoute()
@@ -208,13 +211,13 @@ async function recordPrint() {
             <td class="muted">{{ f.variant_name ?? t("model.rootVariant") }}</td>
             <td>{{ f.dims ? f.dims.join(" × ") : "—" }}</td>
             <td>{{ f.volume_mm3 ? `${(f.volume_mm3 / 1000).toFixed(1)} cm³` : "—" }}</td>
-            <td><button v-if="f.ext === '.stl'" class="small" @click="viewerFile = viewerFile?.id === f.id ? null : f">{{ viewerFile?.id === f.id ? t("model.close3d") : t("model.view3d") }}</button></td>
+            <td><button v-if="VIEWABLE_EXTS.has(f.ext)" class="small" @click="viewerFile = viewerFile?.id === f.id ? null : f">{{ viewerFile?.id === f.id ? t("model.close3d") : t("model.view3d") }}</button></td>
           </tr>
         </tbody>
       </table>
 
-      <div v-if="viewerFile && viewerFile.ext === '.stl'" style="margin-top: 0.8rem">
-        <StlViewer :key="viewerFile.id" :url="viewerUrl(viewerFile)" />
+      <div v-if="viewerFile && VIEWABLE_EXTS.has(viewerFile.ext)" style="margin-top: 0.8rem">
+        <StlViewer :key="viewerFile.id" :url="viewerUrl(viewerFile)" :format="viewerFile.ext" />
       </div>
 
       <!-- Panneau Imprimer -->

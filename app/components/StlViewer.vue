@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * Visionneuse 3D STL côté client (three.js) — chargée à la demande,
+ * Visionneuse 3D côté client (three.js) — STL et OBJ, chargés à la demande,
  * aucun rendu serveur. Le fichier est servi par /api/file.
  */
-const props = defineProps<{ url: string }>()
+const props = defineProps<{ url: string; format?: string }>()
 
 const { t } = useI18n()
 
@@ -15,7 +15,6 @@ let cleanup: (() => void) | null = null
 onMounted(async () => {
   try {
     const THREE = await import("three")
-    const { STLLoader } = await import("three/examples/jsm/loaders/STLLoader.js")
     const { OrbitControls } = await import("three/examples/jsm/controls/OrbitControls.js")
 
     const canvas = canvasRef.value!
@@ -35,22 +34,35 @@ onMounted(async () => {
     fill.position.set(-2, -1, -1)
     scene.add(fill)
 
-    const buffer = await fetch(props.url).then((r) => {
-      if (!r.ok) throw new Error(t("viewer.downloadFailed", { status: r.status }))
-      return r.arrayBuffer()
-    })
-    const geometry = new STLLoader().parse(buffer)
-    geometry.computeVertexNormals()
     const material = new THREE.MeshStandardMaterial({ color: 0x8ab4f8, metalness: 0.1, roughness: 0.8, flatShading: true })
-    const mesh = new THREE.Mesh(geometry, material)
-    scene.add(mesh)
+    const isObj = (props.format ?? "").toLowerCase() === ".obj" || /\.obj(?:[?#]|$)/i.test(props.url)
+
+    let object: any
+    if (isObj) {
+      const text = await fetch(props.url).then((r) => {
+        if (!r.ok) throw new Error(t("viewer.downloadFailed", { status: r.status }))
+        return r.text()
+      })
+      const { OBJLoader } = await import("three/examples/jsm/loaders/OBJLoader.js")
+      object = new OBJLoader().parse(text)
+      object.traverse((c: any) => { if (c.isMesh) c.material = material })
+    } else {
+      const buffer = await fetch(props.url).then((r) => {
+        if (!r.ok) throw new Error(t("viewer.downloadFailed", { status: r.status }))
+        return r.arrayBuffer()
+      })
+      const { STLLoader } = await import("three/examples/jsm/loaders/STLLoader.js")
+      const geometry = new STLLoader().parse(buffer)
+      geometry.computeVertexNormals()
+      object = new THREE.Mesh(geometry, material)
+    }
+    scene.add(object)
 
     // Cadrage : centre la pièce et place la caméra selon sa boîte englobante.
-    geometry.computeBoundingBox()
-    const box = geometry.boundingBox!
+    const box = new THREE.Box3().setFromObject(object)
     const center = box.getCenter(new THREE.Vector3())
     const size = box.getSize(new THREE.Vector3())
-    mesh.position.sub(center)
+    object.position.sub(center)
     const maxDim = Math.max(size.x, size.y, size.z) || 1
     camera.position.set(maxDim * 1.2, maxDim * 1.0, maxDim * 1.6)
     controls.target.set(0, 0, 0)
@@ -82,7 +94,7 @@ onMounted(async () => {
       cancelAnimationFrame(raf)
       observer.disconnect()
       controls.dispose()
-      geometry.dispose()
+      object.traverse?.((c: any) => c.isMesh && c.geometry?.dispose())
       material.dispose()
       renderer.dispose()
     }

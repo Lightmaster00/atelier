@@ -17,7 +17,7 @@ server/api/           API REST : models, facets, scan, queue/tidy, printers,
                       decoupes/upload, settings, spoolman/import
 shared/
   db.ts               SQLite (better-sqlite3) + FTS5 trigramme — API et robot
-  geometry.ts         STL → boîte englobante, volume, « ça rentre », échelle max
+  geometry.ts         STL/OBJ/3MF → boîte englobante, volume, « ça rentre », échelle max
 robot/
   index.ts            Scan au démarrage puis chaque nuit + surveillance arrivée
   inventory.ts        Inventaire : fichiers, variantes, type, complétude, géométrie
