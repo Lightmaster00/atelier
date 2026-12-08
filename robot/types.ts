@@ -10,7 +10,7 @@ const TYPE_RULES: Array<{ type: string; keywords: RegExp }> = [
   { type: "Diorama", keywords: /diorama|base scene|display base/i },
   { type: "Tableau 3D", keywords: /wall art|tableau|wall panel|lamelle/i },
   { type: "Déco", keywords: /déco|deco|decor|home ?decor|vase|lamp|cookie|holder|stand/i },
-  { type: "Pièce fonctionnelle", keywords: /functional|bracket|hook|hinge|gear|mount|adapt(er|or)|clip\b/i },
+  { type: "Pièce fonctionnelle", keywords: /functional|fonctionnel|bracket|crochet|hook|hinge|charnière|charniere|gear|engrenage|mount|pat[èe]re|adapt(er|or|ateur)|clip\b/i },
   { type: "Figurine", keywords: /figurine|figure|statue|action figure/i },
 ]
 

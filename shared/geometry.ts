@@ -62,15 +62,17 @@ export function parseStl(buffer: Buffer): MeshInfo | null {
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
   const re = /vertex\s+([-\d.eE+]+)\s+([-\d.eE+]+)\s+([-\d.eE+]+)/g
   let m: RegExpExecArray | null
-  let triangles = 0
+  let vertexCount = 0
   while ((m = re.exec(text)) !== null) {
     const x = parseFloat(m[1]), y = parseFloat(m[2]), z = parseFloat(m[3])
     if (x < minX) minX = x; if (x > maxX) maxX = x
     if (y < minY) minY = y; if (y > maxY) maxY = y
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z
-    triangles++
+    vertexCount++
   }
-  if (triangles === 0) return null
+  if (vertexCount === 0) return null
+  // Un triangle ASCII = 3 lignes « vertex ».
+  const triangles = Math.floor(vertexCount / 3)
   return { bbox: { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] }, volumeMm3: 0, triangles }
 }
 

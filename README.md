@@ -47,7 +47,7 @@ Le robot écrit un `.meta3d.json` caché dans chaque dossier de modèle et alime
 
 Au premier lancement, la page de connexion propose de **créer le compte administrateur** (installation guidée). Les membres consultent, impriment et enregistrent ; l'administrateur gère machines, réglages, matériaux et rangements. Des jetons d'accès par appareil (`Réglages` → API) permettent aux outils tiers et à l'appli mobile future de s'y brancher.
 
-> Les scripts npm (`npm run dev`, `npm run robot`) existent pour les contributeurs qui modifient le code, pas pour l'usage quotidien.
+> Les scripts npm (`npm run dev`, `npm run robot`, `npm test`) existent pour les contributeurs qui modifient le code, pas pour l'usage quotidien. La suite de tests couvre la géométrie STL, les règles du robot (types, variantes, complétude) et les parseurs Spoolman.
 
 ## Publication (open source)
 
