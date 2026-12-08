@@ -36,7 +36,9 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=semver,pattern={{version}}
-            type=raw,value=latest,enable={{is_default_branch}}
+            # Le workflow ne se déclenche que sur tag v* (ou à la main) :
+            # latest suit toujours le dernier tag publié — le modèle Unraid s'y appuie.
+            type=raw,value=latest
 
       - name: Construction et publication
         uses: docker/build-push-action@v6

@@ -4,7 +4,7 @@ Appli web auto-hébergée (**Atelier**) pour gérer une bibliothèque de modèle
 
 > **État : V1a + V1b complètes en socle.** Robot (inventaire, types, variantes, complétude, dossier d'arrivée, suggestion IA Ollama optionnelle), API REST authentifiée (~30 endpoints), interface 10 pages avec visionneuse 3D STL et QR bobines, comptes administrateur/membres + jetons par appareil, interface bilingue FR/EN (sélecteur dans la barre supérieure). Restent : OrcaSlicer CLI optionnel, V2 (parc, entretien, coûts).
 >
-> Le nom `atelier` est déjà pris sur npm et comme org GitHub ; le projet sera publié sous un compte personnel (ex. `votre-compte/atelier`).
+> Le nom `atelier` est déjà pris sur npm et comme org GitHub ; le projet est publié sous [github.com/Lightmaster00/atelier](https://github.com/Lightmaster00/atelier), avec l'image Docker sur GHCR (`ghcr.io/lightmaster00/atelier`).
 
 ## Structure
 
@@ -53,8 +53,8 @@ Au premier lancement, la page de connexion propose de **créer le compte adminis
 ## Publication (open source)
 
 - Licence : **AGPL-3.0** ([LICENSE](./LICENSE)), contribution sous CLA simple — voir [CONTRIBUTING.md](./CONTRIBUTING.md).
-- Modèle Unraid (Community Apps) : [atelier.xml](./atelier.xml) — remplacer `VOTRE-COMPTE` par le compte GitHub de publication.
-- Image Docker publique à publier sur GHCR une fois le compte choisi ; `docker-compose.yml` fourni en alternative.
+- Modèle Unraid : [atelier.xml](./atelier.xml), pointant vers `ghcr.io/lightmaster00/atelier:latest` (installable directement depuis l'URL du fichier).
+- Image Docker publiée sur GHCR à chaque tag `v*` (workflow `.github/workflows/docker-publish.yml`) ; `docker-compose.yml` fourni en alternative.
 
 ## Sécurité réseau
 

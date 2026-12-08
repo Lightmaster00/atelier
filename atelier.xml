@@ -1,25 +1,25 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>atelier</Name>
-  <Repository>ghcr.io/VOTRE-COMPTE/atelier:latest</Repository>
+  <Repository>ghcr.io/Lightmaster00/atelier:latest</Repository>
   <Registry>https://ghcr.io</Registry>
-  <Project>https://github.com/VOTRE-COMPTE/atelier</Project>
+  <Project>https://github.com/Lightmaster00/atelier</Project>
   <Network>bridge</Network>
   <MyIP/>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/VOTRE-COMPTE/atelier/issues</Support>
+  <Support>https://github.com/Lightmaster00/atelier/issues</Support>
   <Overview>Atelier — bibliothèque 3D auto-hébergée : fiches par modèle, métadonnées automatiques (licence, personnage, créateur, complétude), recherche multilingue, imprimantes et matières. Un seul conteneur : interface web + API + robot de métadonnées.</Overview>
   <Category>HomeAutomation: Other</Category>
   <WebUI>http://[IP]:[PORT:3000]/</WebUI>
-  <TemplateURL>https://raw.githubusercontent.com/VOTRE-COMPTE/atelier/main/atelier.xml</TemplateURL>
-  <Icon>https://raw.githubusercontent.com/VOTRE-COMPTE/atelier/main/public/icon.png</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/Lightmaster00/atelier/main/atelier.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Lightmaster00/atelier/main/public/icon.png</Icon>
   <ExtraParams/>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>
   <DonateText>Dons : GitHub Sponsors, Ko-fi</DonateText>
-  <DonateLink>https://github.com/sponsors/VOTRE-COMPTE</DonateLink>
+  <DonateLink>https://github.com/sponsors/Lightmaster00</DonateLink>
   <Requires/>
   <Config Name="Web UI" Target="3000" Default="3000" Mode="tcp" Description="Port de l'interface web et de l'API" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
   <Config Name="Bibliothèque (parts)" Target="/data/library/parts" Default="/mnt/user/medias/library/print/parts" Mode="rw" Description="Dossiers de modèles, rangés en Catégorie / Créateur / Collection / Modèle. L'appli n'y écrit que les .meta3d.json et les rangements validés." Type="Path" Display="always" Required="true" Mask="false"></Config>
