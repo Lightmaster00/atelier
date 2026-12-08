@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>atelier</Name>
+  <Repository>ghcr.io/VOTRE-COMPTE/atelier:latest</Repository>
+  <Registry>https://ghcr.io</Registry>
+  <Project>https://github.com/VOTRE-COMPTE/atelier</Project>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/VOTRE-COMPTE/atelier/issues</Support>
+  <Overview>Atelier — bibliothèque 3D auto-hébergée : fiches par modèle, métadonnées automatiques (licence, personnage, créateur, complétude), recherche multilingue, imprimantes et matières. Un seul conteneur : interface web + API + robot de métadonnées.</Overview>
+  <Category>HomeAutomation: Other</Category>
+  <WebUI>http://[IP]:[PORT:3000]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/VOTRE-COMPTE/atelier/main/atelier.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/VOTRE-COMPTE/atelier/main/public/icon.png</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText>Dons : GitHub Sponsors, Ko-fi</DonateText>
+  <DonateLink>https://github.com/sponsors/VOTRE-COMPTE</DonateLink>
+  <Requires/>
+  <Config Name="Web UI" Target="3000" Default="3000" Mode="tcp" Description="Port de l'interface web et de l'API" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
+  <Config Name="Bibliothèque (parts)" Target="/data/library/parts" Default="/mnt/user/medias/library/print/parts" Mode="rw" Description="Dossiers de modèles, rangés en Catégorie / Créateur / Collection / Modèle. L'appli n'y écrit que les .meta3d.json et les rangements validés." Type="Path" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Dossier d'arrivée" Target="/data/library/arrivee" Default="/mnt/user/medias/library/print/arrivee" Mode="rw" Description="Déposez-y un .zip ou un dossier : le robot extrait, classe et range (ou propose dans la file « À ranger »)." Type="Path" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Fichiers découpés" Target="/data/library/decoupes" Default="/mnt/user/medias/library/print/decoupes" Mode="rw" Description="Dossier surveillé pour les G-code / .ctb qui reviennent du slicer." Type="Path" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Appdata" Target="/data/appdata" Default="/mnt/user/appdata/atelier" Mode="rw" Description="Base SQLite, dictionnaire de licences, cache des vignettes." Type="Path" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Profondeur dossier modèle" Target="ATELIER_MODEL_DEPTH" Default="4" Mode="" Description="Nombre de segments d'un dossier de modèle depuis la racine (Catégorie/Créateur/Collection/Modèle = 4)." Type="Variable" Display="advanced" Required="false" Mask="false">4</Config>
+  <Config Name="Intervalle arrivée (s)" Target="ATELIER_ARRIVEE_INTERVAL" Default="60" Mode="" Description="Fréquence de surveillance du dossier d'arrivée, en secondes." Type="Variable" Display="advanced" Required="false" Mask="false">60</Config>
+  <Config Name="Ollama (optionnel)" Target="ATELIER_OLLAMA_URL" Default="" Mode="" Description="Adresse d'un serveur Ollama pour la suggestion de licence en dernier recours. Laisser vide pour désactiver." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Modèle Ollama" Target="ATELIER_OLLAMA_MODEL" Default="qwen2.5:3b" Mode="" Description="Modèle utilisé par Ollama (viser petit sur matériel modeste)." Type="Variable" Display="advanced" Required="false" Mask="false">qwen2.5:3b</Config>
+  <Config Name="Seuil IA" Target="ATELIER_AI_THRESHOLD" Default="0.7" Mode="" Description="Sous ce score de confiance, la suggestion part dans la file « À vérifier »." Type="Variable" Display="advanced" Required="false" Mask="false">0.7</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Identifiant utilisateur Unraid (users)." Type="Variable" Display="always" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Groupe utilisateur Unraid (users)." Type="Variable" Display="always" Required="false" Mask="false">100</Config>
+</Container>

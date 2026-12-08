@@ -49,6 +49,12 @@ Au premier lancement, la page de connexion propose de **créer le compte adminis
 
 > Les scripts npm (`npm run dev`, `npm run robot`) existent pour les contributeurs qui modifient le code, pas pour l'usage quotidien.
 
+## Publication (open source)
+
+- Licence : **AGPL-3.0** ([LICENSE](./LICENSE)), contribution sous CLA simple — voir [CONTRIBUTING.md](./CONTRIBUTING.md).
+- Modèle Unraid (Community Apps) : [atelier.xml](./atelier.xml) — remplacer `VOTRE-COMPTE` par le compte GitHub de publication.
+- Image Docker publique à publier sur GHCR une fois le compte choisi ; `docker-compose.yml` fourni en alternative.
+
 ## Principes fermes (rappel)
 
 - L'appli ne supprime jamais un fichier de la bibliothèque ; aucun hachage dans `parts`.
