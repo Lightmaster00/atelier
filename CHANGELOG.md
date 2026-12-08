@@ -2,6 +2,13 @@
 
 Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
 
+## Non publié
+
+### Internationalisation FR/EN
+- Interface entièrement traduisible : dictionnaires `app/i18n/fr.ts` et `app/i18n/en.ts`, composable maison `useI18n` (aucune dépendance externe).
+- Sélecteur FR/EN dans la barre supérieure ; préférence persistée (localStorage) ; détection de la langue du navigateur au premier lancement (anglais → EN, sinon FR).
+- Énumérations posées par le robot traduites à l'affichage : complétude, type de modèle, résultat d'impression, confiance du rangement, technologie (« ça rentre » inclus).
+
 ## 0.1.0 — 8 décembre 2026
 
 Première version complète (V1a + V1b en socle).

@@ -6,6 +6,8 @@ interface ModelRow {
 }
 interface Facets { licenses: Array<{ value: string; count: number }>; creators: Array<{ value: string; count: number }>; types: Array<{ value: string; count: number }>; completions: Array<{ value: string; count: number }> }
 
+const { t, tCompleteness, tType } = useI18n()
+
 const q = ref("")
 const license = ref("")
 const creator = ref("")
@@ -45,48 +47,48 @@ onMounted(async () => {
 })
 
 function statusBadge(m: ModelRow): { cls: string; label: string } {
-  if (m.manual_status === "verifie_complet") return { cls: "ok", label: "vérifié complet" }
-  if (m.manual_status === "imprime_avec_succes") return { cls: "ok", label: "imprimé avec succès" }
-  if (m.completeness === "complet") return { cls: "ok", label: "complet" }
-  if (m.completeness.startsWith("incomplet")) return { cls: "warn", label: m.completeness }
-  if (m.completeness === "probablement incomplet") return { cls: "warn", label: "probablement incomplet" }
-  if (m.completeness === "archive") return { cls: "warn", label: "archive à extraire" }
-  if (m.completeness === "vide") return { cls: "bad", label: "vide" }
-  return { cls: "", label: "non vérifié" }
+  if (m.manual_status === "verifie_complet") return { cls: "ok", label: t("status.verifiedComplete") }
+  if (m.manual_status === "imprime_avec_succes") return { cls: "ok", label: t("status.printedSuccess") }
+  if (m.completeness === "complet") return { cls: "ok", label: tCompleteness(m.completeness) }
+  if (m.completeness.startsWith("incomplet")) return { cls: "warn", label: tCompleteness(m.completeness) }
+  if (m.completeness === "probablement incomplet") return { cls: "warn", label: tCompleteness(m.completeness) }
+  if (m.completeness === "archive") return { cls: "warn", label: tCompleteness(m.completeness) }
+  if (m.completeness === "vide") return { cls: "bad", label: tCompleteness(m.completeness) }
+  return { cls: "", label: tCompleteness(m.completeness) }
 }
 </script>
 
 <template>
   <main>
-    <h1>Bibliothèque</h1>
+    <h1>{{ t("nav.library") }}</h1>
 
     <div class="panel">
-      <input v-model="q" placeholder="Rechercher — Dracaufeu, Charizard, リザードン…" style="width: 100%" />
+      <input v-model="q" :placeholder="t('index.searchPlaceholder')" style="width: 100%" />
       <div style="display: flex; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap">
         <select v-model="license">
-          <option value="">Toutes licences</option>
+          <option value="">{{ t("index.allLicenses") }}</option>
           <option v-for="f in facets?.licenses" :key="f.value" :value="f.value">{{ f.value }} ({{ f.count }})</option>
         </select>
         <select v-model="creator">
-          <option value="">Tous créateurs</option>
+          <option value="">{{ t("index.allCreators") }}</option>
           <option v-for="f in facets?.creators" :key="f.value" :value="f.value">{{ f.value }} ({{ f.count }})</option>
         </select>
         <select v-model="type">
-          <option value="">Tous types</option>
+          <option value="">{{ t("index.allTypes") }}</option>
           <option v-for="f in facets?.types" :key="f.value" :value="f.value">{{ f.value }} ({{ f.count }})</option>
         </select>
         <select v-model="completeness">
-          <option value="">Toute complétude</option>
+          <option value="">{{ t("index.allCompleteness") }}</option>
           <option v-for="f in facets?.completions" :key="f.value" :value="f.value">{{ f.value }} ({{ f.count }})</option>
         </select>
-        <button @click="clearFilters">Réinitialiser</button>
+        <button @click="clearFilters">{{ t("index.reset") }}</button>
       </div>
     </div>
 
-    <p class="muted small">{{ loading ? "Chargement…" : `${models.length} modèle(s)` }}</p>
+    <p class="muted small">{{ loading ? t("common.loading") : t("common.models", { n: models.length }) }}</p>
 
     <div v-if="!loading && models.length === 0" class="panel muted">
-      Aucun modèle. Lancez un scan depuis Réglages si la bibliothèque vient d'être montée.
+      {{ t("index.empty") }}
     </div>
 
     <div class="grid-cards">
@@ -97,10 +99,10 @@ function statusBadge(m: ModelRow): { cls: string; label: string } {
         </div>
         <div style="padding: 0.6rem">
           <strong>{{ m.name }}</strong>
-          <div class="small muted">{{ m.creator }} · {{ m.file_count }} fichier(s)</div>
+          <div class="small muted">{{ m.creator }} · {{ t("common.files", { n: m.file_count }) }}</div>
           <div style="margin-top: 0.4rem; display: flex; gap: 0.35rem; flex-wrap: wrap">
             <span v-if="m.license" class="badge">{{ m.license }}</span>
-            <span v-if="m.type" class="badge">{{ m.type }}</span>
+            <span v-if="m.type" class="badge">{{ tType(m.type) }}</span>
             <span class="badge" :class="statusBadge(m).cls">{{ statusBadge(m).label }}</span>
           </div>
         </div>

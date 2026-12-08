@@ -5,6 +5,8 @@
  */
 const props = defineProps<{ url: string }>()
 
+const { t } = useI18n()
+
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const error = ref("")
 const loading = ref(true)
@@ -34,7 +36,7 @@ onMounted(async () => {
     scene.add(fill)
 
     const buffer = await fetch(props.url).then((r) => {
-      if (!r.ok) throw new Error(`téléchargement impossible (${r.status})`)
+      if (!r.ok) throw new Error(t("viewer.downloadFailed", { status: r.status }))
       return r.arrayBuffer()
     })
     const geometry = new STLLoader().parse(buffer)
@@ -85,7 +87,7 @@ onMounted(async () => {
       renderer.dispose()
     }
   } catch (err) {
-    error.value = `Visionneuse indisponible : ${(err as Error).message}`
+    error.value = t("viewer.unavailable", { msg: (err as Error).message })
     loading.value = false
   }
 })
@@ -96,8 +98,8 @@ onBeforeUnmount(() => cleanup?.())
 <template>
   <div style="position: relative">
     <canvas ref="canvasRef" style="width: 100%; height: 420px; display: block; background: #0d0f13; border-radius: 8px"></canvas>
-    <p v-if="loading" class="small muted" style="position: absolute; top: 0.5rem; left: 0.7rem">Chargement du maillage…</p>
+    <p v-if="loading" class="small muted" style="position: absolute; top: 0.5rem; left: 0.7rem">{{ t("viewer.loadingMesh") }}</p>
     <p v-if="error" class="small" style="color: var(--bad); position: absolute; top: 0.5rem; left: 0.7rem">{{ error }}</p>
-    <p class="small muted" style="margin: 0.3rem 0 0">Cliquer-glisser pour tourner, molette pour zoomer.</p>
+    <p class="small muted" style="margin: 0.3rem 0 0">{{ t("viewer.hint") }}</p>
   </div>
 </template>

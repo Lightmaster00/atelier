@@ -4,6 +4,8 @@ interface Variant { id: number; name: string; kind: string }
 interface PrintRow { id: number; result: string; notes: string | null; est_amount: number | null; cost: number | null; printer_name: string | null; created_at: string }
 interface Printer { id: number; name: string; technology: string; presets: Array<{ id: number; name: string }> }
 
+const { t, tCompleteness, tType, tFit, tResult } = useI18n()
+
 const route = useRoute()
 const id = Number(route.params.id)
 
@@ -147,7 +149,7 @@ async function recordPrint() {
 
 <template>
   <main v-if="data">
-    <p><NuxtLink to="/">← Bibliothèque</NuxtLink></p>
+    <p><NuxtLink to="/">{{ t("model.backToLibrary") }}</NuxtLink></p>
 
     <!-- En-tête : nom + métadonnées éditables -->
     <div class="panel">
@@ -156,32 +158,32 @@ async function recordPrint() {
         <span v-if="data.model.license" class="badge">{{ data.model.license }}</span>
         <span v-if="data.model.character_name" class="badge">{{ data.model.character_name }}</span>
         <span class="badge">{{ data.model.creator }}</span>
-        <span v-if="data.model.type" class="badge">{{ data.model.type }}</span>
+        <span v-if="data.model.type" class="badge">{{ tType(data.model.type) }}</span>
         <span class="badge" :class="data.model.completeness === 'complet' ? 'ok' : data.model.completeness.startsWith('incomplet') || data.model.completeness === 'probablement incomplet' ? 'warn' : ''">
-          {{ data.model.completeness }}
+          {{ tCompleteness(data.model.completeness) }}
         </span>
-        <button @click="startEdit">Modifier</button>
+        <button @click="startEdit">{{ t("model.edit") }}</button>
       </div>
       <div v-else style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-        <input v-model="editForm.license" placeholder="Licence" />
-        <input v-model="editForm.character" placeholder="Personnage" />
-        <input v-model="editForm.creator" placeholder="Créateur" />
-        <input v-model="editForm.type" placeholder="Type" />
-        <button class="primary" @click="saveEdit">Enregistrer (verrouillé)</button>
-        <button @click="editing = false">Annuler</button>
+        <input v-model="editForm.license" :placeholder="t('model.placeholderLicense')" />
+        <input v-model="editForm.character" :placeholder="t('model.placeholderCharacter')" />
+        <input v-model="editForm.creator" :placeholder="t('model.placeholderCreator')" />
+        <input v-model="editForm.type" :placeholder="t('model.placeholderType')" />
+        <button class="primary" @click="saveEdit">{{ t("model.saveLocked") }}</button>
+        <button @click="editing = false">{{ t("common.cancel") }}</button>
       </div>
       <p class="small muted" style="margin-bottom: 0">
-        Statut :
-        <button v-if="data.model.manual_status !== 'verifie_complet'" @click="setStatus('verifie_complet')">✓ vérifié complet</button>
-        <button v-else @click="setStatus(null)">retirer « vérifié complet »</button>
-        <button v-if="data.model.manual_status !== 'imprime_avec_succes'" @click="setStatus('imprime_avec_succes')">✓ imprimé avec succès</button>
-        <button v-else @click="setStatus(null)">retirer « imprimé avec succès »</button>
+        {{ t("model.statusLabel") }}
+        <button v-if="data.model.manual_status !== 'verifie_complet'" @click="setStatus('verifie_complet')">{{ t("model.markVerifiedComplete") }}</button>
+        <button v-else @click="setStatus(null)">{{ t("model.unmarkVerifiedComplete") }}</button>
+        <button v-if="data.model.manual_status !== 'imprime_avec_succes'" @click="setStatus('imprime_avec_succes')">{{ t("model.markPrintedSuccess") }}</button>
+        <button v-else @click="setStatus(null)">{{ t("model.unmarkPrintedSuccess") }}</button>
       </p>
     </div>
 
     <!-- Galerie -->
     <div v-if="imageFiles.length" class="panel">
-      <h2 style="margin-top: 0">Images du pack</h2>
+      <h2 style="margin-top: 0">{{ t("model.packImages") }}</h2>
       <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
         <a v-for="f in imageFiles" :key="f.id" :href="`/api/file?path=${encodeURIComponent(data.model.path + '/' + f.rel_path)}`" target="_blank">
           <img :src="`/api/file?path=${encodeURIComponent(data.model.path + '/' + f.rel_path)}`" style="height: 120px; border-radius: 8px" loading="lazy" />
@@ -191,22 +193,22 @@ async function recordPrint() {
 
     <!-- Pièces + Imprimer -->
     <div class="panel">
-      <h2 style="margin-top: 0">Pièces</h2>
+      <h2 style="margin-top: 0">{{ t("model.parts") }}</h2>
       <div v-if="data.variants.length > 1" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.6rem">
-        <button :class="{ primary: variantFilter === '' }" @click="variantFilter = ''">Toutes</button>
+        <button :class="{ primary: variantFilter === '' }" @click="variantFilter = ''">{{ t("model.allVariants") }}</button>
         <button v-for="v in data.variants" :key="v.id" :class="{ primary: variantFilter === v.name }" @click="variantFilter = v.name">{{ v.name }}</button>
       </div>
 
       <table>
-        <thead><tr><th></th><th>Fichier</th><th>Variante</th><th>Dimensions (mm)</th><th>Volume</th><th></th></tr></thead>
+        <thead><tr><th></th><th>{{ t("model.thFile") }}</th><th>{{ t("model.thVariant") }}</th><th>{{ t("model.thDimensions") }}</th><th>{{ t("model.thVolume") }}</th><th></th></tr></thead>
         <tbody>
           <tr v-for="f in visibleFiles" :key="f.id">
             <td><input type="checkbox" :checked="selected.has(f.id)" @change="toggle(f.id)" /></td>
             <td>{{ f.rel_path }}</td>
-            <td class="muted">{{ f.variant_name ?? "Racine" }}</td>
+            <td class="muted">{{ f.variant_name ?? t("model.rootVariant") }}</td>
             <td>{{ f.dims ? f.dims.join(" × ") : "—" }}</td>
             <td>{{ f.volume_mm3 ? `${(f.volume_mm3 / 1000).toFixed(1)} cm³` : "—" }}</td>
-            <td><button v-if="f.ext === '.stl'" class="small" @click="viewerFile = viewerFile?.id === f.id ? null : f">{{ viewerFile?.id === f.id ? "Fermer 3D" : "Voir 3D" }}</button></td>
+            <td><button v-if="f.ext === '.stl'" class="small" @click="viewerFile = viewerFile?.id === f.id ? null : f">{{ viewerFile?.id === f.id ? t("model.close3d") : t("model.view3d") }}</button></td>
           </tr>
         </tbody>
       </table>
@@ -217,56 +219,56 @@ async function recordPrint() {
 
       <!-- Panneau Imprimer -->
       <div style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 1rem">
-        <h2>Imprimer</h2>
+        <h2>{{ t("model.printPanel") }}</h2>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center">
           <select v-model="printerId">
-            <option :value="null">Imprimante…</option>
-            <option v-for="p in printers" :key="p.id" :value="p.id">{{ p.name }} ({{ p.technology === "fdm" ? "FDM" : "résine" }})</option>
+            <option :value="null">{{ t("model.printerPlaceholder") }}</option>
+            <option v-for="p in printers" :key="p.id" :value="p.id">{{ p.name }} ({{ p.technology === "fdm" ? t("tech.fdm") : t("tech.resineShort") }})</option>
           </select>
           <select v-if="selectedPrinter" v-model="presetId">
-            <option :value="null">Préréglage…</option>
+            <option :value="null">{{ t("model.presetPlaceholder") }}</option>
             <option v-for="pr in selectedPrinter.presets" :key="pr.id" :value="pr.id">{{ pr.name }}</option>
           </select>
           <select v-if="selectedPrinter" v-model="stockItemId">
-            <option :value="null">Matière…</option>
+            <option :value="null">{{ t("model.materialPlaceholder") }}</option>
             <option v-for="s in availableStock" :key="s.id" :value="s.id">{{ s.manufacturer_name }} {{ s.material }} {{ s.color_name }} — {{ Math.round(s.remaining) }}{{ s.technology === "fdm" ? " g" : " ml" }}</option>
           </select>
           <button class="primary" :disabled="!printerId || selected.size === 0 || estimating" @click="runEstimate">
-            {{ estimating ? "…" : "Estimer / vérifier" }}
+            {{ estimating ? "…" : t("model.estimateBtn") }}
           </button>
-          <button :disabled="selected.size === 0" @click="exportFiles">Exporter (télécharger)</button>
+          <button :disabled="selected.size === 0" @click="exportFiles">{{ t("model.exportBtn") }}</button>
         </div>
 
         <div v-if="estimate" style="margin-top: 0.8rem">
           <p v-for="p in estimate.pieces" :key="p.fileId" class="small">
             {{ p.relPath }} —
-            <span :class="p.fit === 'rentre' ? 'badge ok' : p.fit === 'rentre en tournant' ? 'badge warn' : p.fit === 'ne rentre pas' ? 'badge bad' : 'badge'">{{ p.fit }}</span>
-            <span v-if="p.maxScale != null && p.maxScale < 1" class="muted"> échelle max {{ Math.round(p.maxScale * 100) }} %</span>
+            <span :class="p.fit === 'rentre' ? 'badge ok' : p.fit === 'rentre en tournant' ? 'badge warn' : p.fit === 'ne rentre pas' ? 'badge bad' : 'badge'">{{ tFit(p.fit) }}</span>
+            <span v-if="p.maxScale != null && p.maxScale < 1" class="muted"> {{ t("model.maxScale", { pct: Math.round(p.maxScale * 100) }) }}</span>
           </p>
           <p>
             <strong>{{ estimate.estAmount ?? "?" }} {{ estimate.unit }}</strong>
             <span v-if="estimate.estTimeMin"> · ~{{ estimate.estTimeMin }} min</span>
             <span v-if="estimate.cost != null"> · {{ estimate.cost.toFixed(2) }} €</span>
           </p>
-          <p v-if="estimate.stockWarning" class="badge bad">stock insuffisant pour cette estimation</p>
+          <p v-if="estimate.stockWarning" class="badge bad">{{ t("estimate.stockWarning") }}</p>
           <p class="small muted">{{ estimate.note }}</p>
         </div>
 
         <!-- « J'ai imprimé ça » -->
         <div style="margin-top: 0.8rem; border-top: 1px solid var(--border); padding-top: 0.8rem">
-          <strong>J'ai imprimé ça</strong>
+          <strong>{{ t("model.iPrintedThis") }}</strong>
           <div style="display: flex; gap: 0.5rem; margin-top: 0.4rem; flex-wrap: wrap">
             <select v-model="printForm.result">
-              <option value="reussi">réussi</option>
-              <option value="rate">raté</option>
-              <option value="a_refaire">à refaire</option>
+              <option value="reussi">{{ tResult("reussi") }}</option>
+              <option value="rate">{{ tResult("rate") }}</option>
+              <option value="a_refaire">{{ tResult("a_refaire") }}</option>
             </select>
-            <input v-model="printForm.notes" placeholder="Notes (réglages, cause…)" style="flex: 1; min-width: 200px" />
+            <input v-model="printForm.notes" :placeholder="t('model.notesPlaceholder')" style="flex: 1; min-width: 200px" />
             <label class="small muted" style="display: flex; align-items: center; gap: 0.4rem">
-              Photo
+              {{ t("model.photoLabel") }}
               <input type="file" accept="image/*" @change="photoFile = ($event.target as HTMLInputElement).files?.[0] ?? null" />
             </label>
-            <button @click="recordPrint">Enregistrer</button>
+            <button @click="recordPrint">{{ t("common.save") }}</button>
           </div>
         </div>
       </div>
@@ -274,14 +276,14 @@ async function recordPrint() {
 
     <!-- Historique du modèle -->
     <div v-if="data.prints.length" class="panel">
-      <h2 style="margin-top: 0">Historique d'impression</h2>
+      <h2 style="margin-top: 0">{{ t("model.printHistory") }}</h2>
       <table>
-        <thead><tr><th>Date</th><th>Imprimante</th><th>Résultat</th><th>Matière</th><th>Coût</th><th>Notes</th></tr></thead>
+        <thead><tr><th>{{ t("model.thDate") }}</th><th>{{ t("model.thPrinter") }}</th><th>{{ t("model.thResult") }}</th><th>{{ t("model.thMaterial") }}</th><th>{{ t("model.thCost") }}</th><th>{{ t("model.thNotes") }}</th></tr></thead>
         <tbody>
           <tr v-for="p in data.prints" :key="p.id">
             <td>{{ p.created_at.slice(0, 10) }}</td>
             <td>{{ p.printer_name ?? "—" }}</td>
-            <td><span class="badge" :class="p.result === 'reussi' ? 'ok' : p.result === 'rate' ? 'bad' : 'warn'">{{ p.result }}</span></td>
+            <td><span class="badge" :class="p.result === 'reussi' ? 'ok' : p.result === 'rate' ? 'bad' : 'warn'">{{ tResult(p.result) }}</span></td>
             <td>{{ p.est_amount ?? "?" }}</td>
             <td>{{ p.cost != null ? p.cost.toFixed(2) + " €" : "—" }}</td>
             <td class="muted small">{{ p.notes ?? "" }}</td>
@@ -290,5 +292,5 @@ async function recordPrint() {
       </table>
     </div>
   </main>
-  <main v-else><p style="padding: 2rem">Chargement…</p></main>
+  <main v-else><p style="padding: 2rem">{{ t("common.loading") }}</p></main>
 </template>

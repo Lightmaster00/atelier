@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const { t } = useI18n()
+
 const settings = ref<Record<string, string>>({})
 const scanning = ref(false)
 const scanMessage = ref("")
@@ -29,17 +31,17 @@ async function addUser() {
     userForm.username = ""; userForm.password = ""
     await load()
   } catch (err: any) {
-    userMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+    userMessage.value = t("common.failed", { msg: err.statusMessage ?? err.message })
   }
 }
 
 async function removeUser(id: number) {
-  if (!confirm("Supprimer ce compte ?")) return
+  if (!confirm(t("settings.deleteUserConfirm"))) return
   try {
     await $fetch(`/api/auth/users/${id}`, { method: "DELETE" })
     await load()
   } catch (err: any) {
-    userMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+    userMessage.value = t("common.failed", { msg: err.statusMessage ?? err.message })
   }
 }
 
@@ -54,7 +56,7 @@ async function createToken() {
     newToken.value = res.token
     tokenName.value = ""
   } catch (err: any) {
-    tokenMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+    tokenMessage.value = t("common.failed", { msg: err.statusMessage ?? err.message })
   }
 }
 onMounted(load)
@@ -62,7 +64,7 @@ onMounted(load)
 async function saveSettings() {
   await $fetch("/api/settings", { method: "PUT", body: { ...settings.value } })
   scanMessage.value = ""
-  alert("Réglages enregistrés")
+  alert(t("settings.savedAlert"))
 }
 
 async function runScan() {
@@ -70,120 +72,120 @@ async function runScan() {
   scanMessage.value = ""
   try {
     const res = await $fetch("/api/scan", { method: "POST" })
-    scanMessage.value = `Inventaire terminé : ${res.models} modèles, ${res.files} fichiers en ${(res.durationMs / 1000).toFixed(1)} s`
+    scanMessage.value = t("common.scanDone", { models: res.models, files: res.files, seconds: (res.durationMs / 1000).toFixed(1) })
   } catch (err: any) {
-    scanMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+    scanMessage.value = t("common.failed", { msg: err.statusMessage ?? err.message })
   } finally {
     scanning.value = false
   }
 }
 
 async function importSpoolmanFile(e: Event) {
-  const t = e.target as HTMLInputElement
-  const f = t.files?.[0]
+  const el = e.target as HTMLInputElement
+  const f = el.files?.[0]
   if (!f) return
-  spoolmanMessage.value = "Import en cours…"
+  spoolmanMessage.value = t("settings.importing")
   try {
     const fd = new FormData()
     fd.append("file", f, f.name)
     const res = await $fetch<{ imported: number; updated: number; productsCreated: number }>("/api/spoolman/import-file", { method: "POST", body: fd })
-    spoolmanMessage.value = `${res.imported} bobines importées, ${res.updated} mises à jour, ${res.productsCreated} produits créés`
+    spoolmanMessage.value = t("settings.fileImportDone", { imported: res.imported, updated: res.updated, created: res.productsCreated })
   } catch (err: any) {
-    spoolmanMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+    spoolmanMessage.value = t("common.failed", { msg: err.statusMessage ?? err.message })
   } finally {
-    t.value = ""
+    el.value = ""
   }
 }
 
 async function importSpoolman() {
   if (!spoolmanUrl.value) return
-  spoolmanMessage.value = "Import en cours…"
+  spoolmanMessage.value = t("settings.importing")
   try {
     const res = await $fetch("/api/spoolman/import", { method: "POST", body: { url: spoolmanUrl.value } })
-    spoolmanMessage.value = `${res.filaments} filaments (${res.productsCreated} produits créés), ${res.spoolsImported} bobines importées, ${res.spoolsUpdated} mises à jour`
+    spoolmanMessage.value = t("settings.apiImportDone", { filaments: res.filaments, created: res.productsCreated, imported: res.spoolsImported, updated: res.spoolsUpdated })
   } catch (err: any) {
-    spoolmanMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+    spoolmanMessage.value = t("common.failed", { msg: err.statusMessage ?? err.message })
   }
 }
 </script>
 
 <template>
   <main v-if="settings">
-    <h1>Réglages</h1>
+    <h1>{{ t("settings.title") }}</h1>
 
     <div class="panel">
-      <h2 style="margin-top: 0">Général</h2>
+      <h2 style="margin-top: 0">{{ t("settings.generalTitle") }}</h2>
       <div style="display: flex; gap: 1rem; flex-wrap: wrap">
-        <label>Prix du kWh (€)<br /><input v-model="settings.kwh_price" type="number" step="0.01" style="width: 120px" /></label>
-        <label>Marge supports résine<br /><input v-model="settings.resin_margin" type="number" step="0.05" style="width: 120px" /></label>
-        <label>Jours avant « à sécher »<br /><input v-model="settings.dry_days" type="number" style="width: 120px" /></label>
+        <label>{{ t("settings.kwhPrice") }}<br /><input v-model="settings.kwh_price" type="number" step="0.01" style="width: 120px" /></label>
+        <label>{{ t("settings.resinMargin") }}<br /><input v-model="settings.resin_margin" type="number" step="0.05" style="width: 120px" /></label>
+        <label>{{ t("settings.dryDays") }}<br /><input v-model="settings.dry_days" type="number" style="width: 120px" /></label>
       </div>
-      <button class="primary" style="margin-top: 0.8rem" @click="saveSettings">Enregistrer</button>
+      <button class="primary" style="margin-top: 0.8rem" @click="saveSettings">{{ t("common.save") }}</button>
     </div>
 
     <div class="panel">
-      <h2 style="margin-top: 0">Bibliothèque</h2>
-      <p class="small muted">Le robot fait un passage complet au démarrage et chaque nuit. Bouton pour forcer un scan maintenant.</p>
-      <button :disabled="scanning" @click="runScan">{{ scanning ? "Scan en cours…" : "Lancer un scan complet" }}</button>
+      <h2 style="margin-top: 0">{{ t("settings.libraryTitle") }}</h2>
+      <p class="small muted">{{ t("settings.libraryHint") }}</p>
+      <button :disabled="scanning" @click="runScan">{{ scanning ? t("settings.scanning") : t("settings.scanBtn") }}</button>
       <span v-if="scanMessage" class="small" style="margin-left: 0.8rem">{{ scanMessage }}</span>
     </div>
 
     <div class="panel">
-      <h2 style="margin-top: 0">Import Spoolman</h2>
-      <p class="small muted">Collez l'adresse de votre instance Spoolman ; fabricants, produits et bobines sont importés. Réimport sans doublon possible (identifiants conservés).</p>
+      <h2 style="margin-top: 0">{{ t("settings.spoolmanTitle") }}</h2>
+      <p class="small muted">{{ t("settings.spoolmanHint") }}</p>
       <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
         <input v-model="spoolmanUrl" placeholder="http://nas:8000" style="flex: 1; min-width: 220px" />
-        <button @click="importSpoolman">Importer</button>
+        <button @click="importSpoolman">{{ t("settings.importBtn") }}</button>
       </div>
       <div style="margin-top: 0.6rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap">
-        <span class="small muted">…ou déposer un export CSV / JSON :</span>
+        <span class="small muted">{{ t("settings.orFile") }}</span>
         <input type="file" accept=".csv,.json,text/csv,application/json" @change="importSpoolmanFile($event)" />
       </div>
       <span v-if="spoolmanMessage" class="small">{{ spoolmanMessage }}</span>
     </div>
 
     <div v-if="me?.role === 'admin'" class="panel">
-      <h2 style="margin-top: 0">Jetons d'accès par appareil</h2>
-      <p class="small muted">Pour l'API tierce et l'appli mobile future. Le jeton est renvoyé en clair une seule fois.</p>
+      <h2 style="margin-top: 0">{{ t("settings.tokensTitle") }}</h2>
+      <p class="small muted">{{ t("settings.tokensHint") }}</p>
       <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-        <input v-model="tokenName" placeholder="Nom de l'appareil (ex. iPhone)" />
-        <button @click="createToken">Créer un jeton</button>
+        <input v-model="tokenName" :placeholder="t('settings.deviceNamePlaceholder')" />
+        <button @click="createToken">{{ t("settings.createTokenBtn") }}</button>
       </div>
       <p v-if="newToken" class="small" style="margin-top: 0.6rem; word-break: break-all">
-        Jeton à copier maintenant : <code>{{ newToken }}</code>
+        {{ t("settings.tokenCopy") }} <code>{{ newToken }}</code>
       </p>
       <p v-if="tokenMessage" class="small">{{ tokenMessage }}</p>
     </div>
 
     <div v-if="me?.role === 'admin'" class="panel">
-      <h2 style="margin-top: 0">Comptes</h2>
+      <h2 style="margin-top: 0">{{ t("settings.accountsTitle") }}</h2>
       <table v-if="users.length">
-        <thead><tr><th>Identifiant</th><th>Rôle</th><th>Créé le</th><th></th></tr></thead>
+        <thead><tr><th>{{ t("settings.thUsername") }}</th><th>{{ t("settings.thRole") }}</th><th>{{ t("settings.thCreatedAt") }}</th><th></th></tr></thead>
         <tbody>
           <tr v-for="u in users" :key="u.id">
             <td>{{ u.username }}</td>
             <td><span class="badge" :class="u.role === 'admin' ? 'ok' : ''">{{ u.role }}</span></td>
             <td class="muted small">{{ u.created_at.slice(0, 10) }}</td>
-            <td><button v-if="u.id !== me?.id" class="danger small" @click="removeUser(u.id)">Supprimer</button></td>
+            <td><button v-if="u.id !== me?.id" class="danger small" @click="removeUser(u.id)">{{ t("common.delete") }}</button></td>
           </tr>
         </tbody>
       </table>
       <div style="display: flex; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap">
-        <input v-model="userForm.username" placeholder="Nouvel identifiant" />
-        <input v-model="userForm.password" type="password" placeholder="Mot de passe (8 min.)" autocomplete="new-password" />
+        <input v-model="userForm.username" :placeholder="t('settings.newUserPlaceholder')" />
+        <input v-model="userForm.password" type="password" :placeholder="t('settings.passwordPlaceholder')" autocomplete="new-password" />
         <select v-model="userForm.role">
-          <option value="member">membre</option>
-          <option value="admin">administrateur</option>
+          <option value="member">{{ t("settings.roleMember") }}</option>
+          <option value="admin">{{ t("settings.roleAdmin") }}</option>
         </select>
-        <button @click="addUser">Créer</button>
+        <button @click="addUser">{{ t("settings.createBtn") }}</button>
       </div>
       <p v-if="userMessage" class="small">{{ userMessage }}</p>
     </div>
 
     <div class="panel muted small">
-      Chemins et surveillance du dossier d'arrivée se règlent dans l'environnement du conteneur
-      (<code>ATELIER_LIBRARY_PATH</code>, <code>ATELIER_ARRIVEE_PATH</code>, <code>ATELIER_APPDATA</code>) — voir docker-compose.yml.
+      {{ t("settings.envNoteBefore") }}
+      (<code>ATELIER_LIBRARY_PATH</code>, <code>ATELIER_ARRIVEE_PATH</code>, <code>ATELIER_APPDATA</code>) {{ t("settings.envNoteAfter") }}
     </div>
   </main>
-  <main v-else><p style="padding: 2rem">Chargement…</p></main>
+  <main v-else><p style="padding: 2rem">{{ t("common.loading") }}</p></main>
 </template>

@@ -2,7 +2,7 @@
 
 Appli web auto-hébergée (**Atelier**) pour gérer une bibliothèque de modèles 3D : fiches par modèle, métadonnées automatiques (licence, personnage, créateur, complétude), recherche multilingue, imprimantes et matières. Conception complète dans [Library 3d.md](./Library%203d.md).
 
-> **État : V1a + V1b complètes en socle.** Robot (inventaire, types, variantes, complétude, dossier d'arrivée, suggestion IA Ollama optionnelle), API REST authentifiée (~28 endpoints), interface 8 pages avec visionneuse 3D STL et QR bobines, comptes administrateur/membres + jetons par appareil. Restent : i18n EN, OrcaSlicer CLI optionnel, V2 (parc, entretien, coûts).
+> **État : V1a + V1b complètes en socle.** Robot (inventaire, types, variantes, complétude, dossier d'arrivée, suggestion IA Ollama optionnelle), API REST authentifiée (~30 endpoints), interface 10 pages avec visionneuse 3D STL et QR bobines, comptes administrateur/membres + jetons par appareil, interface bilingue FR/EN (sélecteur dans la barre supérieure). Restent : OrcaSlicer CLI optionnel, V2 (parc, entretien, coûts).
 >
 > Le nom `atelier` est déjà pris sur npm et comme org GitHub ; le projet sera publié sous un compte personnel (ex. `votre-compte/atelier`).
 
@@ -11,6 +11,7 @@ Appli web auto-hébergée (**Atelier**) pour gérer une bibliothèque de modèle
 ```
 app/pages/            Interface Nuxt : index (bibliothèque), models/[id] (fiche),
                       materiaux, imprimantes, historique, files (queues), reglages
+app/i18n/             Dictionnaires FR (référence) et EN + composable useI18n
 server/api/           API REST : models, facets, scan, queue/tidy, printers,
                       presets, materials, prints, estimate, export, file,
                       decoupes/upload, settings, spoolman/import

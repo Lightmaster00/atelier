@@ -3,8 +3,10 @@
 const router = useRouter()
 const route = useRoute()
 const user = ref<{ username: string; role: string } | null>(null)
+const { t, locale, setLocale, initLocale } = useI18n()
 
 onMounted(async () => {
+  initLocale()
   try {
     user.value = await $fetch("/api/auth/me")
     // Installation guidée : premier lancement → page Démarrage tant que
@@ -32,16 +34,22 @@ async function logout() {
     <header v-if="route.path !== '/login'" id="topbar">
       <NuxtLink to="/" class="brand">Atelier</NuxtLink>
       <nav>
-        <NuxtLink to="/">Bibliothèque</NuxtLink>
-        <NuxtLink to="/materiaux">Matériaux</NuxtLink>
-        <NuxtLink to="/imprimantes">Imprimantes</NuxtLink>
-        <NuxtLink to="/historique">Historique</NuxtLink>
-        <NuxtLink to="/files">Files</NuxtLink>
-        <NuxtLink to="/reglages">Réglages</NuxtLink>
+        <NuxtLink to="/">{{ t("nav.library") }}</NuxtLink>
+        <NuxtLink to="/materiaux">{{ t("nav.materials") }}</NuxtLink>
+        <NuxtLink to="/imprimantes">{{ t("nav.printers") }}</NuxtLink>
+        <NuxtLink to="/historique">{{ t("nav.history") }}</NuxtLink>
+        <NuxtLink to="/files">{{ t("nav.queues") }}</NuxtLink>
+        <NuxtLink to="/reglages">{{ t("nav.settings") }}</NuxtLink>
       </nav>
-      <div v-if="user" style="margin-left: auto; display: flex; gap: 0.6rem; align-items: center">
-        <span class="small muted">{{ user.username }}<template v-if="user.role === 'admin'"> (admin)</template></span>
-        <button class="small" @click="logout">Déconnexion</button>
+      <div style="margin-left: auto; display: flex; gap: 0.6rem; align-items: center">
+        <span class="lang-switch" role="group" :aria-label="t('lang.switch')">
+          <button class="small" :class="{ active: locale === 'fr' }" @click="setLocale('fr')">FR</button>
+          <button class="small" :class="{ active: locale === 'en' }" @click="setLocale('en')">EN</button>
+        </span>
+        <template v-if="user">
+          <span class="small muted">{{ user.username }}<template v-if="user.role === 'admin'"> {{ t("auth.adminSuffix") }}</template></span>
+          <button class="small" @click="logout">{{ t("auth.logout") }}</button>
+        </template>
       </div>
     </header>
     <NuxtPage />
@@ -87,5 +95,8 @@ input:focus, select:focus, textarea:focus { outline: 1px solid var(--accent); }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); }
 .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.9rem; }
+.lang-switch { display: inline-flex; gap: 2px; }
+.lang-switch button { padding: 0.25rem 0.5rem; color: var(--muted); background: transparent; border-color: transparent; }
+.lang-switch button.active { color: var(--text); background: var(--panel-2); border-color: var(--border); }
 @media (max-width: 640px) { .grid-cards { grid-template-columns: 1fr; } #topbar { flex-wrap: wrap; } }
 </style>

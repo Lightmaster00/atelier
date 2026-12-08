@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // Connexion + installation guidée (premier lancement : création du compte admin).
+const { t } = useI18n()
+
 const router = useRouter()
 const configured = ref<boolean | null>(null)
 const form = reactive({ username: "", password: "" })
@@ -10,7 +12,7 @@ onMounted(async () => {
     const status = await $fetch<{ configured: boolean }>("/api/auth/status")
     configured.value = status.configured
   } catch (err: any) {
-    error.value = err.statusMessage ?? "serveur injoignable"
+    error.value = err.statusMessage ?? t("login.serverUnreachable")
   }
 })
 
@@ -24,7 +26,7 @@ async function submit() {
     }
     router.push("/")
   } catch (err: any) {
-    error.value = err.statusMessage ?? "échec"
+    error.value = err.statusMessage ?? t("login.signInFailed")
   }
 }
 </script>
@@ -34,24 +36,24 @@ async function submit() {
     <div class="panel">
       <h1 style="margin-top: 0">Atelier</h1>
 
-      <p v-if="configured === null" class="muted small">Chargement…</p>
+      <p v-if="configured === null" class="muted small">{{ t("common.loading") }}</p>
 
       <template v-else-if="configured === false">
-        <h2 style="margin-top: 0">Bienvenue</h2>
-        <p class="small muted">Premier lancement : créez le compte administrateur.</p>
+        <h2 style="margin-top: 0">{{ t("login.welcome") }}</h2>
+        <p class="small muted">{{ t("login.firstRunHint") }}</p>
         <form @submit.prevent="submit" style="display: grid; gap: 0.6rem">
-          <input v-model="form.username" placeholder="Identifiant" autocomplete="username" required />
-          <input v-model="form.password" type="password" placeholder="Mot de passe (8 caractères min.)" autocomplete="new-password" required minlength="8" />
-          <button class="primary" type="submit">Créer le compte administrateur</button>
+          <input v-model="form.username" :placeholder="t('login.usernamePlaceholder')" autocomplete="username" required />
+          <input v-model="form.password" type="password" :placeholder="t('login.passwordSetupPlaceholder')" autocomplete="new-password" required minlength="8" />
+          <button class="primary" type="submit">{{ t("login.createAdminBtn") }}</button>
         </form>
       </template>
 
       <template v-else>
-        <h2 style="margin-top: 0">Connexion</h2>
+        <h2 style="margin-top: 0">{{ t("login.title") }}</h2>
         <form @submit.prevent="submit" style="display: grid; gap: 0.6rem">
-          <input v-model="form.username" placeholder="Identifiant" autocomplete="username" required />
-          <input v-model="form.password" type="password" placeholder="Mot de passe" autocomplete="current-password" required />
-          <button class="primary" type="submit">Se connecter</button>
+          <input v-model="form.username" :placeholder="t('login.usernamePlaceholder')" autocomplete="username" required />
+          <input v-model="form.password" type="password" :placeholder="t('login.passwordPlaceholder')" autocomplete="current-password" required />
+          <button class="primary" type="submit">{{ t("login.signInBtn") }}</button>
         </form>
       </template>
 
