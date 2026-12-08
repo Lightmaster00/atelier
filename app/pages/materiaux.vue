@@ -2,6 +2,9 @@
 interface StockRow { id: number; remaining: number; product_id: number; technology: string; material: string; color_name: string | null; manufacturer_name: string | null; opened_at: string | null; location: string | null; archived: number; price_paid: number | null }
 interface ProductRow { id: number; technology: string; material: string; color_name: string | null; total_remaining: number }
 
+const route = useRoute()
+const highlightedStock = ref<number | null>(route.query.stock ? Number(route.query.stock) : null)
+
 const tab = ref<"filament" | "resine">("filament")
 const mats = ref<{ manufacturers: any[]; products: ProductRow[]; stock: StockRow[] } | null>(null)
 const settings = ref<Record<string, string>>({})
@@ -76,7 +79,7 @@ async function addStock(productId: number) {
       <table v-if="stockByTab.length">
         <thead><tr><th>Produit</th><th>Restant</th><th>Ouvert depuis</th><th>Emplacement</th><th></th></tr></thead>
         <tbody>
-          <tr v-for="s in stockByTab" :key="s.id">
+          <tr v-for="s in stockByTab" :key="s.id" :style="highlightedStock === s.id ? 'background: var(--panel-2); outline: 1px solid var(--accent)' : ''">
             <td>{{ s.manufacturer_name }} {{ s.material }} <span v-if="s.color_name" class="muted">{{ s.color_name }}</span></td>
             <td><strong>{{ Math.round(s.remaining) }}</strong> {{ tab === "filament" ? "g" : "ml" }}</td>
             <td>
@@ -86,6 +89,7 @@ async function addStock(productId: number) {
             <td class="muted">{{ s.location ?? "—" }}</td>
             <td style="white-space: nowrap">
               <button @click="updateRemaining(s.id)">Pesée</button>
+              <a :href="`/api/materials/stock/${s.id}/qr`" target="_blank" rel="noopener"><button>QR</button></a>
               <button class="danger" @click="archive(s.id)">archiver</button>
             </td>
           </tr>

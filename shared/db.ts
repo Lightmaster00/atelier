@@ -168,6 +168,11 @@ function migrate(db: Database.Database) {
       value TEXT NOT NULL
     );
   `)
+
+  // Colonne ajoutée après coup (suggestion IA sous le seuil).
+  try {
+    db.exec("ALTER TABLE models ADD COLUMN verify_suggestion TEXT")
+  } catch { /* déjà présente */ }
 }
 
 /** Réglage clé/valeur avec défaut. */

@@ -8,6 +8,7 @@ import { buildDictionary, extractFromFolderName, readInfoNfo } from "./licenses"
 import { classifyType } from "./types"
 import { recognizeVariant, ROOT_VARIANT } from "./variants"
 import { detectCompleteness, countReferenceParts } from "./completeness"
+import { suggestLicense } from "./ai"
 
 /**
  * Inventaire : liste les dossiers de modèle (profondeur configurable,
@@ -58,6 +59,7 @@ export async function scanLibrary(): Promise<ScanStats> {
   const started = Date.now()
   const db = getDb()
   const observations = new Map<string, string>() // licence observée → forme canonique
+  const noLicense: Array<{ path: string; name: string }> = [] // candidats à la suggestion IA
   let modelCount = 0
   let fileCount = 0
 
@@ -124,6 +126,7 @@ export async function scanLibrary(): Promise<ScanStats> {
       character = fromName.character
     }
     if (license) observations.set(license.toLowerCase(), license)
+    else noLicense.push({ path: modelDir, name })
 
     const type = classifyType(category, name)
     const files = listFiles(modelDir)
@@ -217,6 +220,27 @@ export async function scanLibrary(): Promise<ScanStats> {
 
   walk(config.libraryPath, [])
   buildDictionary(observations, config.appdata)
+
+  // Dernier recours : suggestion IA (Ollama optionnel), limitée par passage.
+  if (config.ollamaUrl && noLicense.length > 0) {
+    const setVerify = db.prepare("UPDATE models SET verify_state = ?, verify_suggestion = ? WHERE path = ?")
+    let suggested = 0
+    for (const item of noLicense.slice(0, config.aiMaxPerScan)) {
+      const sug = await suggestLicense(item.name)
+      if (!sug || sug.score <= 0) continue
+      suggested++
+      if (sug.score >= config.aiThreshold) {
+        // Confiance suffisante : licence appliquée (non verrouillée, le robot peut la réévaluer).
+        writeMeta(item.path, { license: sug.license })
+        db.prepare("UPDATE models SET license = ?, verify_state = 'ok', verify_suggestion = NULL WHERE path = ?").run(sug.license, item.path)
+      } else {
+        // Sous le seuil : file « À vérifier », la licence reste vide tant que l'humain n'a pas tranché.
+        writeMeta(item.path, { license_suggestion: sug.license })
+        setVerify.run("a_verifier", `${sug.license} (${Math.round(sug.score * 100)} %)`, item.path)
+      }
+    }
+    if (suggested > 0) console.log(`[robot] IA : ${suggested} suggestion(s) de licence`)
+  }
 
   db.prepare(
     "INSERT INTO scan_state (key, value) VALUES ('last_full_scan', datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value",

@@ -1,0 +1,103 @@
+<script setup lang="ts">
+/**
+ * Visionneuse 3D STL côté client (three.js) — chargée à la demande,
+ * aucun rendu serveur. Le fichier est servi par /api/file.
+ */
+const props = defineProps<{ url: string }>()
+
+const canvasRef = ref<HTMLCanvasElement | null>(null)
+const error = ref("")
+const loading = ref(true)
+let cleanup: (() => void) | null = null
+
+onMounted(async () => {
+  try {
+    const THREE = await import("three")
+    const { STLLoader } = await import("three/examples/jsm/loaders/STLLoader.js")
+    const { OrbitControls } = await import("three/examples/jsm/controls/OrbitControls.js")
+
+    const canvas = canvasRef.value!
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color(0x0d0f13)
+
+    const camera = new THREE.PerspectiveCamera(45, 2, 0.1, 5000)
+    const controls = new OrbitControls(camera, canvas)
+    controls.enableDamping = true
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.5))
+    const key = new THREE.DirectionalLight(0xffffff, 1.2)
+    key.position.set(1, 2, 3)
+    scene.add(key)
+    const fill = new THREE.DirectionalLight(0xffffff, 0.4)
+    fill.position.set(-2, -1, -1)
+    scene.add(fill)
+
+    const buffer = await fetch(props.url).then((r) => {
+      if (!r.ok) throw new Error(`téléchargement impossible (${r.status})`)
+      return r.arrayBuffer()
+    })
+    const geometry = new STLLoader().parse(buffer)
+    geometry.computeVertexNormals()
+    const material = new THREE.MeshStandardMaterial({ color: 0x8ab4f8, metalness: 0.1, roughness: 0.8, flatShading: true })
+    const mesh = new THREE.Mesh(geometry, material)
+    scene.add(mesh)
+
+    // Cadrage : centre la pièce et place la caméra selon sa boîte englobante.
+    geometry.computeBoundingBox()
+    const box = geometry.boundingBox!
+    const center = box.getCenter(new THREE.Vector3())
+    const size = box.getSize(new THREE.Vector3())
+    mesh.position.sub(center)
+    const maxDim = Math.max(size.x, size.y, size.z) || 1
+    camera.position.set(maxDim * 1.2, maxDim * 1.0, maxDim * 1.6)
+    controls.target.set(0, 0, 0)
+    camera.near = maxDim / 100
+    camera.far = maxDim * 20
+    camera.updateProjectionMatrix()
+
+    function resize() {
+      const w = canvas.clientWidth || 600
+      const h = canvas.clientHeight || 420
+      renderer.setSize(w, h, false)
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(canvas)
+
+    let raf = 0
+    function animate() {
+      raf = requestAnimationFrame(animate)
+      controls.update()
+      renderer.render(scene, camera)
+    }
+    animate()
+    loading.value = false
+
+    cleanup = () => {
+      cancelAnimationFrame(raf)
+      observer.disconnect()
+      controls.dispose()
+      geometry.dispose()
+      material.dispose()
+      renderer.dispose()
+    }
+  } catch (err) {
+    error.value = `Visionneuse indisponible : ${(err as Error).message}`
+    loading.value = false
+  }
+})
+
+onBeforeUnmount(() => cleanup?.())
+</script>
+
+<template>
+  <div style="position: relative">
+    <canvas ref="canvasRef" style="width: 100%; height: 420px; display: block; background: #0d0f13; border-radius: 8px"></canvas>
+    <p v-if="loading" class="small muted" style="position: absolute; top: 0.5rem; left: 0.7rem">Chargement du maillage…</p>
+    <p v-if="error" class="small" style="color: var(--bad); position: absolute; top: 0.5rem; left: 0.7rem">{{ error }}</p>
+    <p class="small muted" style="margin: 0.3rem 0 0">Cliquer-glisser pour tourner, molette pour zoomer.</p>
+  </div>
+</template>

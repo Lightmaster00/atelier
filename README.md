@@ -2,7 +2,7 @@
 
 Appli web auto-hébergée (**Atelier**) pour gérer une bibliothèque de modèles 3D : fiches par modèle, métadonnées automatiques (licence, personnage, créateur, complétude), recherche multilingue, imprimantes et matières. Conception complète dans [Library 3d.md](./Library%203d.md).
 
-> **État : V1a + V1b complètes en socle.** Robot (inventaire, types, variantes, complétude, dossier d'arrivée), API REST (~20 endpoints), interface 7 pages (bibliothèque, fiche, matériaux, imprimantes, historique, files, réglages). Restent : visionneuse 3D, QR bobines, comptes utilisateurs, i18n EN.
+> **État : V1a + V1b complètes en socle.** Robot (inventaire, types, variantes, complétude, dossier d'arrivée, suggestion IA Ollama optionnelle), API REST (~23 endpoints), interface 7 pages avec visionneuse 3D STL et QR bobines. Restent : comptes utilisateurs/tokens, i18n EN, OrcaSlicer CLI optionnel, V2 (parc, entretien, coûts).
 >
 > Le nom `atelier` est déjà pris sur npm et comme org GitHub ; le projet sera publié sous un compte personnel (ex. `votre-compte/atelier`).
 

@@ -12,6 +12,13 @@ export const config = {
   /** Profondeur (en segments) d'un dossier de modèle depuis la racine.
    *  Défaut 4 : Catégorie / Créateur / Collection / Modèle. */
   modelDepth: Number(process.env.ATELIER_MODEL_DEPTH ?? 4),
+  /** Ollama optionnel : détection de licence en dernier recours. */
+  ollamaUrl: process.env.ATELIER_OLLAMA_URL ?? "",
+  ollamaModel: process.env.ATELIER_OLLAMA_MODEL ?? "qwen2.5:3b",
+  /** En dessous de ce score, la suggestion part dans la file « À vérifier ». */
+  aiThreshold: Number(process.env.ATELIER_AI_THRESHOLD ?? 0.7),
+  /** Garde-fou : nombre de suggestions IA par passage (appel lent). */
+  aiMaxPerScan: Number(process.env.ATELIER_AI_MAX_PER_SCAN ?? 50),
 }
 
 export function assertConfig() {

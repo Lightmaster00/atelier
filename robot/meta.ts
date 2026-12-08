@@ -14,6 +14,8 @@ export interface Meta3d {
   character?: string
   creator?: string
   type?: string
+  /** Suggestion IA non validée (file « À vérifier ») — jamais traitée comme une licence. */
+  license_suggestion?: string
   /** Clés verrouillées par correction manuelle. */
   locks: Record<string, boolean>
 }

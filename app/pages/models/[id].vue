@@ -26,6 +26,12 @@ const estimating = ref(false)
 // Statut manuel + historique
 const printForm = reactive({ result: "reussi", notes: "" })
 
+// Visionneuse 3D : fichier sélectionné pour aperçu
+const viewerFile = ref<FileRow | null>(null)
+function viewerUrl(f: FileRow): string {
+  return `/api/file?path=${encodeURIComponent((data.value!.model.path as string) + "/" + f.rel_path)}`
+}
+
 const variantFilter = ref<string>("") // "" = toutes
 
 async function load() {
@@ -171,7 +177,7 @@ async function recordPrint() {
       </div>
 
       <table>
-        <thead><tr><th></th><th>Fichier</th><th>Variante</th><th>Dimensions (mm)</th><th>Volume</th></tr></thead>
+        <thead><tr><th></th><th>Fichier</th><th>Variante</th><th>Dimensions (mm)</th><th>Volume</th><th></th></tr></thead>
         <tbody>
           <tr v-for="f in visibleFiles" :key="f.id">
             <td><input type="checkbox" :checked="selected.has(f.id)" @change="toggle(f.id)" /></td>
@@ -179,9 +185,14 @@ async function recordPrint() {
             <td class="muted">{{ f.variant_name ?? "Racine" }}</td>
             <td>{{ f.dims ? f.dims.join(" × ") : "—" }}</td>
             <td>{{ f.volume_mm3 ? `${(f.volume_mm3 / 1000).toFixed(1)} cm³` : "—" }}</td>
+            <td><button v-if="f.ext === '.stl'" class="small" @click="viewerFile = viewerFile?.id === f.id ? null : f">{{ viewerFile?.id === f.id ? "Fermer 3D" : "Voir 3D" }}</button></td>
           </tr>
         </tbody>
       </table>
+
+      <div v-if="viewerFile && viewerFile.ext === '.stl'" style="margin-top: 0.8rem">
+        <StlViewer :key="viewerFile.id" :url="viewerUrl(viewerFile)" />
+      </div>
 
       <!-- Panneau Imprimer -->
       <div style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 1rem">
