@@ -2,7 +2,7 @@
 
 Appli web auto-hébergée (**Atelier**) pour gérer une bibliothèque de modèles 3D : fiches par modèle, métadonnées automatiques (licence, personnage, créateur, complétude), recherche multilingue, imprimantes et matières. Conception complète dans [Library 3d.md](./Library%203d.md).
 
-> **État : V1a + V1b complètes en socle.** Robot (inventaire, types, variantes, complétude, dossier d'arrivée, suggestion IA Ollama optionnelle), API REST (~23 endpoints), interface 7 pages avec visionneuse 3D STL et QR bobines. Restent : comptes utilisateurs/tokens, i18n EN, OrcaSlicer CLI optionnel, V2 (parc, entretien, coûts).
+> **État : V1a + V1b complètes en socle.** Robot (inventaire, types, variantes, complétude, dossier d'arrivée, suggestion IA Ollama optionnelle), API REST authentifiée (~28 endpoints), interface 8 pages avec visionneuse 3D STL et QR bobines, comptes administrateur/membres + jetons par appareil. Restent : i18n EN, OrcaSlicer CLI optionnel, V2 (parc, entretien, coûts).
 >
 > Le nom `atelier` est déjà pris sur npm et comme org GitHub ; le projet sera publié sous un compte personnel (ex. `votre-compte/atelier`).
 
@@ -44,6 +44,8 @@ Avant : ajuster les chemins dans `docker-compose.yml` (bibliothèque, arrivée, 
 - `/mnt/user/appdata/atelier` → base SQLite, dictionnaire de licences, cache
 
 Le robot écrit un `.meta3d.json` caché dans chaque dossier de modèle et alimente l'index SQLite (reconstructible). Il n'écrit rien d'autre dans la bibliothèque.
+
+Au premier lancement, la page de connexion propose de **créer le compte administrateur** (installation guidée). Les membres consultent, impriment et enregistrent ; l'administrateur gère machines, réglages, matériaux et rangements. Des jetons d'accès par appareil (`Réglages` → API) permettent aux outils tiers et à l'appli mobile future de s'y brancher.
 
 > Les scripts npm (`npm run dev`, `npm run robot`) existent pour les contributeurs qui modifient le code, pas pour l'usage quotidien.
 

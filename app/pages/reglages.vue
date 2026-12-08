@@ -5,8 +5,30 @@ const scanMessage = ref("")
 const spoolmanUrl = ref("")
 const spoolmanMessage = ref("")
 
+// Jetons d'accès par appareil (admin)
+const me = ref<{ username: string; role: string } | null>(null)
+const tokenName = ref("")
+const newToken = ref("")
+const tokenMessage = ref("")
+
 async function load() {
   settings.value = await $fetch("/api/settings")
+  me.value = await $fetch("/api/auth/me").catch(() => null)
+}
+
+async function createToken() {
+  if (!tokenName.value.trim()) return
+  tokenMessage.value = ""
+  try {
+    const res = await $fetch<{ ok: boolean; token: string }>("/api/auth/token", {
+      method: "POST",
+      body: { name: tokenName.value.trim() },
+    })
+    newToken.value = res.token
+    tokenName.value = ""
+  } catch (err: any) {
+    tokenMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+  }
 }
 onMounted(load)
 
@@ -70,6 +92,19 @@ async function importSpoolman() {
         <button @click="importSpoolman">Importer</button>
       </div>
       <span v-if="spoolmanMessage" class="small">{{ spoolmanMessage }}</span>
+    </div>
+
+    <div v-if="me?.role === 'admin'" class="panel">
+      <h2 style="margin-top: 0">Jetons d'accès par appareil</h2>
+      <p class="small muted">Pour l'API tierce et l'appli mobile future. Le jeton est renvoyé en clair une seule fois.</p>
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
+        <input v-model="tokenName" placeholder="Nom de l'appareil (ex. iPhone)" />
+        <button @click="createToken">Créer un jeton</button>
+      </div>
+      <p v-if="newToken" class="small" style="margin-top: 0.6rem; word-break: break-all">
+        Jeton à copier maintenant : <code>{{ newToken }}</code>
+      </p>
+      <p v-if="tokenMessage" class="small">{{ tokenMessage }}</p>
     </div>
 
     <div class="panel muted small">

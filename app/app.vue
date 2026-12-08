@@ -1,10 +1,27 @@
 <script setup lang="ts">
-// Coquille globale : navigation + styles. L'interface complète arrive en V1a.
+// Coquille globale : navigation, session, styles.
+const router = useRouter()
+const route = useRoute()
+const user = ref<{ username: string; role: string } | null>(null)
+
+onMounted(async () => {
+  try {
+    user.value = await $fetch("/api/auth/me")
+  } catch {
+    if (route.path !== "/login") router.push("/login")
+  }
+})
+
+async function logout() {
+  await $fetch("/api/auth/logout", { method: "POST" }).catch(() => {})
+  user.value = null
+  router.push("/login")
+}
 </script>
 
 <template>
   <div id="app-shell">
-    <header id="topbar">
+    <header v-if="route.path !== '/login'" id="topbar">
       <NuxtLink to="/" class="brand">Atelier</NuxtLink>
       <nav>
         <NuxtLink to="/">Bibliothèque</NuxtLink>
@@ -14,6 +31,10 @@
         <NuxtLink to="/files">Files</NuxtLink>
         <NuxtLink to="/reglages">Réglages</NuxtLink>
       </nav>
+      <div v-if="user" style="margin-left: auto; display: flex; gap: 0.6rem; align-items: center">
+        <span class="small muted">{{ user.username }}<template v-if="user.role === 'admin'"> (admin)</template></span>
+        <button class="small" @click="logout">Déconnexion</button>
+      </div>
     </header>
     <NuxtPage />
   </div>

@@ -169,6 +169,31 @@ function migrate(db: Database.Database) {
     );
   `)
 
+  // Comptes : administrateur et membres ; jetons d'accès par appareil.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id            INTEGER PRIMARY KEY,
+      username      TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,   -- scrypt : salt:hex
+      role          TEXT NOT NULL DEFAULT 'member', -- 'admin' | 'member'
+      created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id         INTEGER PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name       TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `)
+
   // Colonne ajoutée après coup (suggestion IA sous le seuil).
   try {
     db.exec("ALTER TABLE models ADD COLUMN verify_suggestion TEXT")
