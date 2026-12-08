@@ -11,9 +11,36 @@ const tokenName = ref("")
 const newToken = ref("")
 const tokenMessage = ref("")
 
+// Comptes : administrateur et membres
+const users = ref<Array<{ id: number; username: string; role: string; created_at: string }>>([])
+const userForm = reactive({ username: "", password: "", role: "member" })
+const userMessage = ref("")
+
 async function load() {
   settings.value = await $fetch("/api/settings")
   me.value = await $fetch("/api/auth/me").catch(() => null)
+  if (me.value?.role === "admin") users.value = await $fetch("/api/auth/users").catch(() => [])
+}
+
+async function addUser() {
+  userMessage.value = ""
+  try {
+    await $fetch("/api/auth/users", { method: "POST", body: { ...userForm } })
+    userForm.username = ""; userForm.password = ""
+    await load()
+  } catch (err: any) {
+    userMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+  }
+}
+
+async function removeUser(id: number) {
+  if (!confirm("Supprimer ce compte ?")) return
+  try {
+    await $fetch(`/api/auth/users/${id}`, { method: "DELETE" })
+    await load()
+  } catch (err: any) {
+    userMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+  }
 }
 
 async function createToken() {
@@ -105,6 +132,31 @@ async function importSpoolman() {
         Jeton à copier maintenant : <code>{{ newToken }}</code>
       </p>
       <p v-if="tokenMessage" class="small">{{ tokenMessage }}</p>
+    </div>
+
+    <div v-if="me?.role === 'admin'" class="panel">
+      <h2 style="margin-top: 0">Comptes</h2>
+      <table v-if="users.length">
+        <thead><tr><th>Identifiant</th><th>Rôle</th><th>Créé le</th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="u in users" :key="u.id">
+            <td>{{ u.username }}</td>
+            <td><span class="badge" :class="u.role === 'admin' ? 'ok' : ''">{{ u.role }}</span></td>
+            <td class="muted small">{{ u.created_at.slice(0, 10) }}</td>
+            <td><button v-if="u.id !== me?.id" class="danger small" @click="removeUser(u.id)">Supprimer</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="display: flex; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap">
+        <input v-model="userForm.username" placeholder="Nouvel identifiant" />
+        <input v-model="userForm.password" type="password" placeholder="Mot de passe (8 min.)" autocomplete="new-password" />
+        <select v-model="userForm.role">
+          <option value="member">membre</option>
+          <option value="admin">administrateur</option>
+        </select>
+        <button @click="addUser">Créer</button>
+      </div>
+      <p v-if="userMessage" class="small">{{ userMessage }}</p>
     </div>
 
     <div class="panel muted small">

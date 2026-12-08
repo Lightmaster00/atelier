@@ -194,6 +194,20 @@ function migrate(db: Database.Database) {
     );
   `)
 
+  // Doublons : empreinte SHA-256 des fichiers entrants (jamais de la bibliothèque).
+  try {
+    db.exec("ALTER TABLE tidy_queue ADD COLUMN file_hashes_json TEXT")
+  } catch { /* déjà présente */ }
+
+  // .meta3d.json orphelins (dossier déplacé/supprimé) — nettoyage sur demande explicite.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS meta_orphans (
+      id          INTEGER PRIMARY KEY,
+      path        TEXT NOT NULL UNIQUE,
+      detected_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `)
+
   // Colonne ajoutée après coup (suggestion IA sous le seuil).
   try {
     db.exec("ALTER TABLE models ADD COLUMN verify_suggestion TEXT")

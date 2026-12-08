@@ -1,5 +1,6 @@
-import { readdirSync, statSync, existsSync, mkdirSync, rmSync, copyFileSync } from "node:fs"
+import { readdirSync, statSync, existsSync, mkdirSync, rmSync, copyFileSync, readFileSync } from "node:fs"
 import path from "node:path"
+import { createHash } from "node:crypto"
 import AdmZip from "adm-zip"
 import { getDb } from "../shared/db"
 import { config } from "./config"
@@ -107,6 +108,56 @@ function propose(sourceRoot: string): Proposal & { confidence: "haute" | "basse"
   }
 }
 
+/**
+ * Empreinte SHA-256 des fichiers 3D entrants — calculée à l'import uniquement,
+ * jamais sur la bibliothèque existante. Sert à détecter les doublons entre
+ * dépôts successifs.
+ */
+function hashMeshFiles(dir: string): Record<string, string> {
+  const hashes: Record<string, string> = {}
+  let count = 0
+  function walk(d: string) {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (count >= 200) return // garde-fou : on s'arrête aux gros packs
+      const full = path.join(d, e.name)
+      if (e.isDirectory()) walk(full)
+      else if (MESH_EXTS.has(path.extname(e.name).toLowerCase())) {
+        try {
+          const stat = statSync(full)
+          if (stat.size > 0 && stat.size < 500 * 1024 * 1024) {
+            hashes[path.relative(dir, full)] = createHash("sha256").update(readFileSync(full)).digest("hex")
+            count++
+          }
+        } catch { /* fichier illisible : ignoré */ }
+      }
+    }
+  }
+  try {
+    walk(dir)
+  } catch { /* dossier illisible */ }
+  return hashes
+}
+
+/** Doublon possible ? Empreintes déjà vues sur un rangement précédent. */
+function findDuplicate(hashes: Record<string, string>): string | null {
+  const values = Object.values(hashes)
+  if (values.length === 0) return null
+  const db = getDb()
+  const rows = db
+    .prepare("SELECT source_path, file_hashes_json FROM tidy_queue WHERE status = 'range' AND file_hashes_json IS NOT NULL")
+    .all() as Array<{ source_path: string; file_hashes_json: string }>
+  for (const row of rows) {
+    let prev: Record<string, string>
+    try {
+      prev = JSON.parse(row.file_hashes_json)
+    } catch {
+      continue
+    }
+    if (values.some((h) => Object.values(prev).includes(h))) return row.source_path
+  }
+  return null
+}
+
 /** Traite une entrée du dossier d'arrivée (zip ou dossier). */
 export function processArrivalEntry(entryPath: string): { action: string; detail?: string } {
   const db = getDb()
@@ -155,23 +206,35 @@ export function processArrivalEntry(entryPath: string): { action: string; detail
     return { action: "vide", detail: "aucun fichier 3D — signalé" }
   }
 
+  // Doublons : empreinte des fichiers entrants comparée aux dépôts précédents.
+  const hashes = hashMeshFiles(workDir)
+  const duplicateOf = findDuplicate(hashes)
+
   const proposal = propose(workDir)
-  const { category, creator, collection, name, confidence } = proposal
+  let { category, creator, collection, name } = proposal
+  let confidence = proposal.confidence
+  if (duplicateOf) {
+    // Doublon possible : jamais de rangement automatique, direction la file.
+    confidence = "basse"
+    proposal.note = `doublon possible avec ${path.basename(duplicateOf)} importé précédemment`
+  }
+
+  const hashesJson = JSON.stringify(hashes)
 
   if (confidence === "haute") {
     // Rangement automatique, jamais d'écrasement.
     const { target, duplicate } = placeInLibrary(workDir, { category, creator, collection, name })
     db.prepare(
-      "INSERT INTO tidy_queue (source_path, extracted_to, proposed_json, confidence, status, note) VALUES (?, ?, ?, 'haute', 'range', ?) ON CONFLICT(source_path) DO UPDATE SET status = 'range', note = excluded.note",
-    ).run(entryPath, workDir, JSON.stringify({ category, creator, collection, name }), duplicate ? "doublon possible : suffixe ajouté" : null)
+      "INSERT INTO tidy_queue (source_path, extracted_to, proposed_json, confidence, status, note, file_hashes_json) VALUES (?, ?, ?, 'haute', 'range', ?, ?) ON CONFLICT(source_path) DO UPDATE SET status = 'range', note = excluded.note, file_hashes_json = excluded.file_hashes_json",
+    ).run(entryPath, workDir, JSON.stringify({ category, creator, collection, name }), duplicate ? "doublon possible : suffixe ajouté" : null, hashesJson)
     return { action: "rangé automatiquement", detail: target }
   }
 
   db.prepare(
-    `INSERT INTO tidy_queue (source_path, extracted_to, proposed_json, confidence, status, note)
-     VALUES (?, ?, ?, 'basse', 'en_attente', ?)
-     ON CONFLICT(source_path) DO UPDATE SET proposed_json = excluded.proposed_json`,
-  ).run(entryPath, workDir, JSON.stringify({ category, creator, collection, name }), proposal.note ?? null)
+    `INSERT INTO tidy_queue (source_path, extracted_to, proposed_json, confidence, status, note, file_hashes_json)
+     VALUES (?, ?, ?, 'basse', 'en_attente', ?, ?)
+     ON CONFLICT(source_path) DO UPDATE SET proposed_json = excluded.proposed_json, note = excluded.note, file_hashes_json = excluded.file_hashes_json`,
+  ).run(entryPath, workDir, JSON.stringify({ category, creator, collection, name }), proposal.note ?? null, hashesJson)
   return { action: "mis en file « À ranger »" }
 }
 

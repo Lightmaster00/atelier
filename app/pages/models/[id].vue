@@ -39,7 +39,21 @@ async function load() {
   printers.value = await $fetch("/api/printers").catch(() => [])
   const mats = await $fetch("/api/materials").catch(() => null)
   stock.value = (mats?.stock ?? []).filter((s: any) => !s.archived)
+
+  // La dernière recette réussie est proposée par défaut la fois suivante.
+  if (!prefilled.value && data.value.prints.length) {
+    const last = data.value.prints.find((p: any) => p.result === "reussi")
+    if (last) {
+      prefilled.value = true
+      if (last.printer_id && printers.value.some((p) => p.id === last.printer_id)) printerId.value = last.printer_id
+      if (last.preset_id) presetId.value = last.preset_id
+      if (last.stock_item_id && stock.value.some((s: any) => s.id === last.stock_item_id)) {
+        stockItemId.value = last.stock_item_id
+      }
+    }
+  }
 }
+const prefilled = ref(false)
 onMounted(load)
 
 function toggle(fileId: number) {

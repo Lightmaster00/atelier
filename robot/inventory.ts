@@ -55,11 +55,47 @@ function listFiles(dir: string): FileRow[] {
   return out
 }
 
+/**
+ * Réconciliation des `.meta3d.json` orphelins : si un dossier a été déplacé
+ * ou supprimé à la main, son JSON caché traîne. On les recense ; le
+ * nettoyage se fait sur demande explicite (jamais automatique).
+ */
+function reconcileOrphans(knownModelPaths: Set<string>) {
+  const db = getDb()
+  const upsert = db.prepare("INSERT INTO meta_orphans (path) VALUES (?) ON CONFLICT(path) DO NOTHING")
+  const deleteRow = db.prepare("DELETE FROM meta_orphans WHERE path = ?")
+
+  function walk(dir: string) {
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries) {
+      const full = path.join(dir, e.name)
+      if (e.isDirectory()) walk(full)
+      else if (e.name === ".meta3d.json") {
+        const parent = path.resolve(path.dirname(full))
+        if (!knownModelPaths.has(parent)) upsert.run(full)
+        else deleteRow.run(full) // le dossier est de nouveau un modèle : plus orphelin
+      }
+    }
+  }
+  walk(config.libraryPath)
+
+  // Nettoyage du registre : JSON supprimés entre-temps.
+  for (const row of db.prepare("SELECT id, path FROM meta_orphans").all() as Array<{ id: number; path: string }>) {
+    if (!existsSync(row.path)) deleteRow.run(row.path)
+  }
+}
+
 export async function scanLibrary(): Promise<ScanStats> {
   const started = Date.now()
   const db = getDb()
   const observations = new Map<string, string>() // licence observée → forme canonique
   const noLicense: Array<{ path: string; name: string }> = [] // candidats à la suggestion IA
+  const knownModelPaths = new Set<string>()
   let modelCount = 0
   let fileCount = 0
 
@@ -106,6 +142,7 @@ export async function scanLibrary(): Promise<ScanStats> {
 
   function scanModel(modelDir: string, segments: string[]) {
     modelCount++
+    knownModelPaths.add(path.resolve(modelDir))
     const [category, creatorRaw, collection, name] = segments
     const creator = creatorRaw === "Unknown Creator" ? "Inconnu" : creatorRaw
 
@@ -220,6 +257,7 @@ export async function scanLibrary(): Promise<ScanStats> {
 
   walk(config.libraryPath, [])
   buildDictionary(observations, config.appdata)
+  reconcileOrphans(knownModelPaths)
 
   // Dernier recours : suggestion IA (Ollama optionnel), limitée par passage.
   if (config.ollamaUrl && noLicense.length > 0) {
