@@ -7,6 +7,7 @@ import { getUser } from "../utils/auth"
  * - écriture « admin » : machines, préréglages, réglages, matériaux, rangement, scan, jetons.
  */
 
+// La spec OpenAPI (/_openapi.json) est hors /api/ : publique par défaut.
 const PUBLIC_PATHS = ["/api/health", "/api/auth/status", "/api/auth/setup", "/api/auth/login"]
 
 const ADMIN_WRITE_PREFIXES = [
