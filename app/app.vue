@@ -7,6 +7,14 @@ const user = ref<{ username: string; role: string } | null>(null)
 onMounted(async () => {
   try {
     user.value = await $fetch("/api/auth/me")
+    // Installation guidée : premier lancement → page Démarrage tant que
+    // la bibliothèque n'est pas scannée ou qu'aucune imprimante n'existe.
+    if (route.path === "/") {
+      const s = await $fetch<{ library_configured: boolean; models_count: number; printers_count: number; last_scan: string | null }>("/api/setup/status").catch(() => null)
+      if (s && (!s.library_configured || (!s.last_scan && s.models_count === 0) || s.printers_count === 0)) {
+        router.push("/demarrage")
+      }
+    }
   } catch {
     if (route.path !== "/login") router.push("/login")
   }
