@@ -1,6 +1,6 @@
 /**
- * Variantes : les sous-dossiers d'un modèle sont des variantes ou des parties,
- * pas des modèles séparés. On reconnaît les noms connus et on en fait des
+ * Variants: a model's sub-folders are variants or parts,
+ * not separate models. Known names are recognized and turned into
  * onglets de variante.
  */
 
@@ -18,11 +18,11 @@ export function recognizeVariant(name: string): VariantKind | null {
   if (SUPPORT_RE.test(name)) return { kind: "support" }
   if (CONTENT_RE.test(name)) return { kind: "contenu" }
   if (SCALE_RANGE_RE.test(name) || FRACTION_SCALE_RE.test(name)) return { kind: "echelle" }
-  // Un sous-dossier quelconque est quand même une variante (« autre »).
+  // Any sub-folder is still a variant (“other”).
   return { kind: "autre" }
 }
 
-/** Extrait l'échelle d'un nom de variante, si présent. */
+/** Extracts the scale from a variant name, when present. */
 export function extractScale(name: string): string | null {
   const range = name.match(SCALE_RANGE_RE)
   if (range) return `1/${range[2]}`

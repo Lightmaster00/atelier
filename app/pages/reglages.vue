@@ -7,7 +7,7 @@ const scanMessage = ref("")
 const spoolmanUrl = ref("")
 const spoolmanMessage = ref("")
 
-// Jetons d'accès par appareil (admin)
+// Per-device access tokens (admin)
 const me = ref<{ username: string; role: string } | null>(null)
 const tokenName = ref("")
 const newToken = ref("")

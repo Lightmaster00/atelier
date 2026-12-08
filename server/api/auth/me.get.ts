@@ -1,8 +1,8 @@
 import { getUser } from "../../utils/auth"
 
-/** Qui suis-je : compte connecté (utilisé par le garde frontend). */
+/** Who am I: the logged-in account (used by the frontend guard). */
 export default defineEventHandler((event) => {
   const user = getUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: "non connecté" })
+  if (!user) throw createError({ statusCode: 401, statusMessage: "not logged in" })
   return user
 })

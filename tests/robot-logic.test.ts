@@ -7,19 +7,19 @@ import { detectCompleteness, countReferenceParts } from "../robot/completeness"
 
 // --- Types -------------------------------------------------------------------
 
-test("classifyType : la catégorie l'emporte", () => {
+test("classifyType: category wins", () => {
   assert.equal(classifyType("Déco", "Vase spiralé"), "Déco")
   assert.equal(classifyType("Figurine", "quelque chose"), "Figurine")
 })
 
-test("classifyType : mots-clés du nom", () => {
+test("classifyType: name keywords", () => {
   assert.equal(classifyType("Autre", "Buste de dragon"), "Buste")
   assert.equal(classifyType("Autre", "Chibi Nami"), "Chibi")
   assert.equal(classifyType("Autre", "Diorama combat"), "Diorama")
   assert.equal(classifyType("Autre", "Crochet mural fonctionnel"), "Pièce fonctionnelle")
 })
 
-test("classifyType : défaut Figurine", () => {
+test("classifyType: Figure default", () => {
   assert.equal(classifyType("Divers", "Random object"), "Figurine")
 })
 
@@ -31,7 +31,7 @@ test("extractFromFolderName : « Nami (One Piece) »", () => {
   assert.equal(r.license, "One Piece")
 })
 
-test("extractFromFolderName : sans parenthèses → vide", () => {
+test("extractFromFolderName: no parentheses → empty", () => {
   const r = extractFromFolderName("Simple support")
   assert.equal(r.license, undefined)
   assert.equal(r.character, undefined)
@@ -43,7 +43,7 @@ test("parseInfoNfo : Series et Character", () => {
   assert.equal(r.character, "Pikachu")
 })
 
-test("countReferenceParts : liste de pièces", () => {
+test("countReferenceParts: part list", () => {
   assert.equal(countReferenceParts("<Info><Part>body</Part><Part>head</Part></Info>"), 2)
   assert.equal(countReferenceParts("<Info><Series>X</Series></Info>"), undefined)
 })
@@ -59,7 +59,7 @@ test("recognizeVariant : noms connus", () => {
   assert.deepEqual(recognizeVariant("1/6"), { kind: "echelle" })
 })
 
-test("extractScale : échelles", () => {
+test("extractScale: scales", () => {
   assert.equal(extractScale("1-12 Scale"), "1/12")
   assert.equal(extractScale("1/24 scale"), "1/24")
   assert.equal(extractScale("Supported"), null)
@@ -69,22 +69,22 @@ test("ROOT_VARIANT", () => {
   assert.equal(ROOT_VARIANT, "Racine")
 })
 
-// --- Complétude ---------------------------------------------------------------
+// --- Completeness ------------------------------------------------------------
 
 const mesh = (name: string) => ({ rel: name, ext: ".stl" })
 
-test("detectCompleteness : référence Info.nfo", () => {
+test("detectCompleteness: Info.nfo reference", () => {
   const files = [mesh("a.stl"), mesh("b.stl"), mesh("c.stl")]
   assert.equal(detectCompleteness({ files, referenceParts: 3 }), "complet")
   assert.equal(detectCompleteness({ files, referenceParts: 5 }), "incomplet 3/5")
 })
 
-test("detectCompleteness : série numérotée avec trou", () => {
+test("detectCompleteness: numbered series with a gap", () => {
   const files = [mesh("part_1.stl"), mesh("part_2.stl"), mesh("part_4.stl")]
   assert.equal(detectCompleteness({ files }), "probablement incomplet")
 })
 
-test("detectCompleteness : série numérotée complète", () => {
+test("detectCompleteness: complete numbered series", () => {
   const files = [mesh("part_1.stl"), mesh("part_2.stl"), mesh("part_3.stl")]
   assert.equal(detectCompleteness({ files }), "non vérifié")
 })
@@ -94,12 +94,12 @@ test("detectCompleteness : paire gauche/droite bancale", () => {
   assert.equal(detectCompleteness({ files }), "probablement incomplet")
 })
 
-test("detectCompleteness : paires équilibrées", () => {
+test("detectCompleteness: balanced pairs", () => {
   const files = [mesh("arm_left.stl"), mesh("arm_right.stl")]
   assert.equal(detectCompleteness({ files }), "non vérifié")
 })
 
-test("detectCompleteness : archive à extraire / vide", () => {
+test("detectCompleteness: archive to extract / empty", () => {
   assert.equal(detectCompleteness({ files: [{ rel: "pack.zip", ext: ".zip" }] }), "archive")
   assert.equal(detectCompleteness({ files: [] }), "vide")
   assert.equal(detectCompleteness({ files: [{ rel: "render.png", ext: ".png" }] }), "vide")

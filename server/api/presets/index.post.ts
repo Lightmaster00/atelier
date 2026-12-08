@@ -1,6 +1,6 @@
 import { getDb } from "~~/shared/db"
 
-/** Ajoute un préréglage d'impression pour une imprimante. */
+/** Adds a print preset for a printer. */
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ printer_id: number; name: string; settings?: Record<string, unknown> }>(event)
   if (!body.printer_id || !body.name) throw createError({ statusCode: 400, statusMessage: "printer_id et name requis" })

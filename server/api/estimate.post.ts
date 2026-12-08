@@ -2,13 +2,13 @@ import { getDb, getSetting } from "~~/shared/db"
 import { fitInPrinter } from "~~/shared/geometry"
 
 /**
- * Estimation avant impression + « ça rentre ».
- * - Résine : volume du maillage × (1 + marge supports), temps ≈ hauteur /
+ * Pre-print estimation + “does it fit”.
+ * - Resin: mesh volume × (1 + support margin), time ≈ height /
  *   hauteur de couche × temps par couche — ordre de grandeur (« ~ »), les
- *   remontées MSLA ne sont pas modélisées.
- * - FDM : poids = volume × densité ; le temps réclamerait OrcaSlicer CLI
- *   (conteneur optionnel, hors périmètre ici) — estimation réduite au volume
- *   et au poids, comme prévu par la conception.
+ *   layer height / preset layer time; MSLA lifts are not modeled.
+ * - FDM: weight = volume × density; time would require the OrcaSlicer CLI
+ *   (optional container, out of scope here) — estimate reduced to volume
+ *   and weight, as planned by the design.
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ modelId: number; fileIds: number[]; printerId: number; presetId?: number; stockItemId?: number }>(event)
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
   let maxHeight = 0
   for (const f of selected) {
     if (!f.bbox_json) {
-      // Géométrie non analysée (format non géré ou STL illisible).
+      // Geometry not analyzed (unsupported format or unreadable STL).
       results.push({ fileId: f.id as number, relPath: f.rel_path as string, dims: null, fit: "inconnu", maxScale: null })
       continue
     }
@@ -71,16 +71,16 @@ export default defineEventHandler(async (event) => {
     const secPerLayer = Number(settings.secPerLayer ?? 6)
     if (layerHeight > 0 && maxHeight > 0) {
       estTimeMin = Math.round(((maxHeight / layerHeight) * secPerLayer) / 60)
-      note = "temps ≈ ordre de grandeur : remontées MSLA non modélisées"
+      note = "time is an order of magnitude: MSLA lifts are not modeled"
     }
   } else {
-    const density = Number(settings.density ?? 1.24) // PLA par défaut
+    const density = Number(settings.density ?? 1.24) // PLA by default
     estAmount = Math.round(volumeCm3 * density)
     unit = "g"
-    note = "poids estimé par volume × densité ; le temps requiert OrcaSlicer CLI (conteneur optionnel)"
+    note = "weight estimated as volume × density; time requires the OrcaSlicer CLI (optional container)"
   }
 
-  // Coût + vérification de stock.
+  // Cost + stock check.
   let cost: number | null = null
   let stockWarning = false
   if (body.stockItemId) {

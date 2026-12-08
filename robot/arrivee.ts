@@ -8,11 +8,11 @@ import { extractFromFolderName, readInfoNfo } from "./licenses"
 import { classifyType } from "./types"
 
 /**
- * Dossier d'arrivée surveillé : on y dépose un .zip ou un dossier ;
- * le robot extrait, classe, propose une destination Catégorie / Créateur /
- * Collection / Modèle. Confiance haute → rangement automatique. Sinon file
- * « À ranger » avec proposition préremplie. Jamais d'écrasement : suffixe +
- * signalement « doublon possible ». Déplacement vérifié (taille identique
+ * Watched arrival folder: drop a .zip or a folder there;
+ * the robot extracts, classifies and proposes a Category / Creator /
+ * Collection / Model destination. High confidence → automatic tidying. Otherwise
+ * the “To tidy” queue with a pre-filled proposal. Never overwrite: suffix +
+ * “possible duplicate” warning. Verified move (identical file sizes)
  * avant de retirer la source).
  */
 
@@ -26,7 +26,7 @@ interface Proposal {
   name: string
 }
 
-/** Type → catégorie de la bibliothèque existante (Figurine, Déco…). */
+/** Type → category of the existing library (Figure, Déco…). */
 function typeToCategory(type: string): string {
   return type === "Déco" ? "Déco" : "Figurine"
 }
@@ -48,7 +48,7 @@ function hasMeshFiles(dir: string): boolean {
   return false
 }
 
-/** Copie récursive vérifiée : chaque fichier est contrôlé taille par taille. */
+/** Verified recursive copy: every file is checked size by size. */
 function verifiedCopy(src: string, dest: string) {
   mkdirSync(dest, { recursive: true })
   for (const e of readdirSync(src, { withFileTypes: true })) {
@@ -64,7 +64,7 @@ function verifiedCopy(src: string, dest: string) {
   }
 }
 
-/** Déplace un dossier/répertoire vers la bibliothèque sans écrasement. */
+/** Moves a folder into the library without overwriting anything. */
 function placeInLibrary(sourceDir: string, proposal: Proposal): { target: string; duplicate: boolean } {
   const base = path.join(
     config.libraryPath,
@@ -81,44 +81,44 @@ function placeInLibrary(sourceDir: string, proposal: Proposal): { target: string
   }
   const duplicate = target !== base
   verifiedCopy(sourceDir, target)
-  // La source n'est retirée qu'après vérification des tailles (ci-dessus).
+  // The source is only removed after the size verification (above).
   rmSync(sourceDir, { recursive: true, force: true })
   return { target, duplicate }
 }
 
 function propose(sourceRoot: string): Proposal & { confidence: "haute" | "basse"; note?: string } {
-  // Nom propre : dossier extrait (préfixe horodatage retiré), ou nom du zip sans extension.
+  // Clean name: extracted folder (timestamp prefix stripped), or zip name without extension.
   let name = path.basename(sourceRoot).replace(/^\d{10,}-/, "")
   const fromName = extractFromFolderName(name)
   const nfo = readInfoNfo(sourceRoot)
 
   const license = nfo?.series ?? fromName.license
-  // Confiance haute : référence Info.nfo, ou nom « Personnage (Licence) » complet.
+  // High confidence: Info.nfo reference, or a full “Character (License)” name.
   const confidence: "haute" | "basse" = nfo || (fromName.license && fromName.character) ? "haute" : "basse"
 
   if (!name.includes("(") && license) name = `${fromName.character ?? name} (${license})`
 
   return {
     category: typeToCategory(classifyType("", name)),
-    creator: "Unknown Creator", // jamais deviné : l'utilisateur précise dans la file
+    creator: "Unknown Creator", // never guessed: the user fills it in via the queue
     collection: "Uncategorized",
     name,
     confidence,
-    note: license ? `licence détectée : ${license}` : undefined,
+    note: license ? `license detected: ${license}` : undefined,
   }
 }
 
 /**
- * Empreinte SHA-256 des fichiers 3D entrants — calculée à l'import uniquement,
- * jamais sur la bibliothèque existante. Sert à détecter les doublons entre
- * dépôts successifs.
+ * SHA-256 fingerprint of incoming 3D files — computed at import only,
+ * never on the existing library. Used to detect duplicates between
+ * successive drops.
  */
 function hashMeshFiles(dir: string): Record<string, string> {
   const hashes: Record<string, string> = {}
   let count = 0
   function walk(d: string) {
     for (const e of readdirSync(d, { withFileTypes: true })) {
-      if (count >= 200) return // garde-fou : on s'arrête aux gros packs
+      if (count >= 200) return // guard: stop on huge packs
       const full = path.join(d, e.name)
       if (e.isDirectory()) walk(full)
       else if (MESH_EXTS.has(path.extname(e.name).toLowerCase())) {
@@ -128,7 +128,7 @@ function hashMeshFiles(dir: string): Record<string, string> {
             hashes[path.relative(dir, full)] = createHash("sha256").update(readFileSync(full)).digest("hex")
             count++
           }
-        } catch { /* fichier illisible : ignoré */ }
+        } catch { /* unreadable file: skipped */ }
       }
     }
   }
@@ -138,7 +138,7 @@ function hashMeshFiles(dir: string): Record<string, string> {
   return hashes
 }
 
-/** Doublon possible ? Empreintes déjà vues sur un rangement précédent. */
+/** Possible duplicate? Fingerprints already seen on a previous tidy-up. */
 function findDuplicate(hashes: Record<string, string>): string | null {
   const values = Object.values(hashes)
   if (values.length === 0) return null
@@ -158,17 +158,17 @@ function findDuplicate(hashes: Record<string, string>): string | null {
   return null
 }
 
-/** Traite une entrée du dossier d'arrivée (zip ou dossier). */
+/** Processes one arrival-folder entry (zip or folder). */
 export function processArrivalEntry(entryPath: string): { action: string; detail?: string } {
   const db = getDb()
   const stat = statSync(entryPath)
   const ext = path.extname(entryPath).toLowerCase()
 
-  // Déjà traité ?
+  // Already processed?
   const seen = db.prepare("SELECT id, status FROM tidy_queue WHERE source_path = ?").get(entryPath) as
     | { id: number; status: string }
     | undefined
-  if (seen && seen.status !== "en_attente") return { action: "déjà traité" }
+  if (seen && seen.status !== "en_attente") return { action: "already-processed" }
 
   let workDir = entryPath
   let extractedTo: string | null = null
@@ -187,13 +187,13 @@ export function processArrivalEntry(entryPath: string): { action: string; detail
         if (statSync(only).isDirectory()) workDir = only
       }
     } else {
-      // .rar / .7z : non extraits (pas de binaire garanti), signalés.
+      // .rar / .7z: not extracted (no guaranteed binary), flagged.
       if (!seen) {
         db.prepare(
           "INSERT INTO tidy_queue (source_path, proposed_json, confidence, status, note) VALUES (?, ?, 'basse', 'en_attente', ?)",
-        ).run(entryPath, JSON.stringify({ name: path.basename(entryPath, ext) }), `archive ${ext} à extraire manuellement`)
+        ).run(entryPath, JSON.stringify({ name: path.basename(entryPath, ext) }), `archive ${ext} to extract manually`)
       }
-      return { action: "archive non gérée", detail: `${ext} signalé dans la file` }
+      return { action: "unsupported-archive", detail: `${ext} flagged in the queue` }
     }
   }
 
@@ -201,12 +201,12 @@ export function processArrivalEntry(entryPath: string): { action: string; detail
     if (!seen) {
       db.prepare(
         "INSERT INTO tidy_queue (source_path, extracted_to, proposed_json, confidence, status, note) VALUES (?, ?, '{}', 'basse', 'en_attente', ?)",
-      ).run(entryPath, extractedTo, "aucun fichier 3D trouvé")
+      ).run(entryPath, extractedTo, "no 3D file found")
     }
-    return { action: "vide", detail: "aucun fichier 3D — signalé" }
+    return { action: "empty", detail: "no 3D file — flagged" }
   }
 
-  // Doublons : empreinte des fichiers entrants comparée aux dépôts précédents.
+  // Duplicates: incoming-file fingerprints compared with previous drops.
   const hashes = hashMeshFiles(workDir)
   const duplicateOf = findDuplicate(hashes)
 
@@ -216,18 +216,18 @@ export function processArrivalEntry(entryPath: string): { action: string; detail
   if (duplicateOf) {
     // Doublon possible : jamais de rangement automatique, direction la file.
     confidence = "basse"
-    proposal.note = `doublon possible avec ${path.basename(duplicateOf)} importé précédemment`
+    proposal.note = `possible duplicate with ${path.basename(duplicateOf)} imported earlier`
   }
 
   const hashesJson = JSON.stringify(hashes)
 
   if (confidence === "haute") {
-    // Rangement automatique, jamais d'écrasement.
+    // Automatic tidying, never overwriting.
     const { target, duplicate } = placeInLibrary(workDir, { category, creator, collection, name })
     db.prepare(
       "INSERT INTO tidy_queue (source_path, extracted_to, proposed_json, confidence, status, note, file_hashes_json) VALUES (?, ?, ?, 'haute', 'range', ?, ?) ON CONFLICT(source_path) DO UPDATE SET status = 'range', note = excluded.note, file_hashes_json = excluded.file_hashes_json",
-    ).run(entryPath, workDir, JSON.stringify({ category, creator, collection, name }), duplicate ? "doublon possible : suffixe ajouté" : null, hashesJson)
-    return { action: "rangé automatiquement", detail: target }
+    ).run(entryPath, workDir, JSON.stringify({ category, creator, collection, name }), duplicate ? "possible duplicate: suffix added" : null, hashesJson)
+    return { action: "auto-filed", detail: target }
   }
 
   db.prepare(
@@ -238,7 +238,7 @@ export function processArrivalEntry(entryPath: string): { action: string; detail
   return { action: "mis en file « À ranger »" }
 }
 
-/** Passe sur le dossier d'arrivée : traite chaque entrée nouvelle. */
+/** Arrival-folder pass: processes each new entry. */
 export function scanArrivee(): number {
   if (!config.arriveePath || !existsSync(config.arriveePath)) return 0
   let processed = 0
@@ -246,15 +246,15 @@ export function scanArrivee(): number {
     const full = path.join(config.arriveePath, entry)
     try {
       const result = processArrivalEntry(full)
-      if (!result.action.startsWith("déjà")) processed++
+      if (!result.action.startsWith("already")) processed++
     } catch (err) {
-      console.error(`[robot] arrivée : échec sur ${entry} :`, (err as Error).message)
+      console.error(`[robot] arrival: failure on ${entry}:`, (err as Error).message)
     }
   }
   return processed
 }
 
-/** Valide un rangement proposé depuis la file « À ranger ». */
+/** Validates a proposal from the “To tidy” queue. */
 export function validateTidy(id: number, overrides?: Partial<Proposal>): { target: string; duplicate: boolean } | null {
   const db = getDb()
   const row = db.prepare("SELECT * FROM tidy_queue WHERE id = ? AND status = 'en_attente'").get(id) as
@@ -271,7 +271,7 @@ export function validateTidy(id: number, overrides?: Partial<Proposal>): { targe
 
   const { target, duplicate } = placeInLibrary(sourceDir, proposal)
   db.prepare("UPDATE tidy_queue SET status = 'range', note = COALESCE(note || ' | ', '') || ? WHERE id = ?").run(
-    duplicate ? "doublon possible : suffixe ajouté" : `rangé dans ${target}`,
+    duplicate ? "possible duplicate: suffix added" : `filed into ${target}`,
     id,
   )
   return { target, duplicate }

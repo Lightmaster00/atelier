@@ -1,4 +1,4 @@
 import { isSetupDone } from "../../utils/auth"
 
-/** État de l'installation : premier lancement (création du compte admin) ou non. */
+/** Installation state: first launch (admin account creation) or not. */
 export default defineEventHandler(() => ({ configured: isSetupDone() }))

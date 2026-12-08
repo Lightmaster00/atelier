@@ -2,11 +2,11 @@ import { getDb, getSetting } from "~~/shared/db"
 
 const DEFAULTS: Record<string, string> = {
   kwh_price: "0.25",       // € par kWh (V2 : coût complet)
-  resin_margin: "0.2",     // marge supports résine (fraction)
-  dry_days: "30",          // au-delà : bobine ouverte « à sécher »
+  resin_margin: "0.2",     // resin support margin (fraction)
+  dry_days: "30",          // beyond this: opened spool “needs drying”
 }
 
-/** Réglages globaux (prix du kWh, marge résine, séchage…). */
+/** Global settings (electricity price, resin margin, drying…). */
 export default defineEventHandler(() => {
   const db = getDb()
   const out: Record<string, string> = {}

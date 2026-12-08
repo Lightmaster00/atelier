@@ -1,6 +1,6 @@
 import { getDb } from "~~/shared/db"
 
-/** File « À ranger » : propositions préremplies en attente de validation. */
+/** “To tidy” queue: pre-filled proposals awaiting validation. */
 export default defineEventHandler(() => {
   const db = getDb()
   return db

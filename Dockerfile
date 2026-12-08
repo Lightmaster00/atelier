@@ -1,8 +1,8 @@
-# Squelette — un seul conteneur : interface Nuxt (Nitro) + robot de métadonnées.
+# Skeleton — a single container: Nuxt UI (Nitro) + metadata robot.
 # TODO : durcir (utilisateur non-root, image finale sans toolchain de build).
 FROM node:22-bookworm-slim AS build
 
-# better-sqlite3 est natif : toolchain de compilation nécessaire au build.
+# better-sqlite3 is native: a compile toolchain is needed at build time.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ \
  && rm -rf /var/lib/apt/lists/*

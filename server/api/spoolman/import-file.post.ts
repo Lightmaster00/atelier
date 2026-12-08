@@ -2,9 +2,9 @@ import { getDb } from "~~/shared/db"
 import { parseSpoolmanFile } from "~~/shared/spoolman"
 
 /**
- * Import Spoolman sans instance accessible : dépôt d'un export CSV ou JSON.
- * Mêmes règles que l'import API : réimport sans doublon (spoolman_id gardé),
- * fabricants et produits créés à la volée. Parseurs dans shared/spoolman.ts.
+ * Spoolman import without a reachable instance: drop a CSV or JSON export.
+ * Same rules as the API import: re-import without duplicates (spoolman_id kept),
+ * manufacturers and products created on the fly. Parsers in shared/spoolman.ts.
  */
 export default defineEventHandler(async (event) => {
   const parts = await readMultipartFormData(event)
@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // Produit : dédupliqué par fabricant + matière + couleur.
+    // Product: deduplicated by manufacturer + material + color.
     let product = db
       .prepare(
         "SELECT id FROM products WHERE technology = 'filament' AND material = ? AND color_name IS ? AND manufacturer_id IS ?",
@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
       productsCreated++
     }
 
-    // Bobine : upsert par spoolman_id si présent, sinon insertion.
+    // Spool: upsert by spoolman_id when present, otherwise insert.
     if (s.spoolmanId) {
       const existing = db.prepare("SELECT id FROM stock_items WHERE spoolman_id = ?").get(s.spoolmanId) as
         | { id: number }

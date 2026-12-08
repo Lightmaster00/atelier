@@ -23,26 +23,26 @@ function asciiCube(w: number, h: number, d: number): string {
   return s + "endsolid cube\n"
 }
 
-/** Cube STL binaire de w×h×d mm (12 triangles, en-tête vide). */
+/** Binary STL cube of w×h×d mm (12 triangles, empty header). */
 function binaryCube(w: number, h: number, d: number): Buffer {
   const v = [
     [0, 0, 0], [w, 0, 0], [w, h, 0], [0, h, 0],
     [0, 0, d], [w, 0, d], [w, h, d], [0, h, d],
   ]
-  // Faces orientées vers l'extérieur (sens trigonométrique vu de dehors) :
-  // le volume signé vaut alors ±V exactement.
+  // Faces oriented outward (counter-clockwise seen from outside):
+  // the signed volume then equals ±V exactly.
   const faces = [
     [0, 3, 2], [0, 2, 1], // bas  (-z)
     [4, 5, 6], [4, 6, 7], // haut (+z)
     [0, 1, 5], [0, 5, 4], // avant (-y)
     [1, 2, 6], [1, 6, 5], // droite (+x)
-    [2, 3, 7], [2, 7, 6], // arrière (+y)
+    [2, 3, 7], [2, 7, 6], // back (+y)
     [3, 0, 4], [3, 4, 7], // gauche (-x)
   ]
   const buf = Buffer.alloc(84 + faces.length * 50)
   buf.writeUInt32LE(faces.length, 80)
   faces.forEach((t, i) => {
-    // Bloc de 50 o : normale (12 o, laissée à zéro), 3 sommets (36 o), attribut (2 o).
+    // 50-byte block: normal (12 B, left at zero), 3 vertices (36 B), attribute (2 B).
     let o = 84 + i * 50 + 12
     for (const vi of t) {
       buf.writeFloatLE(v[vi][0], o)
@@ -67,18 +67,18 @@ test("parseStl : cube binaire 10 mm — boîte englobante et volume", () => {
   assert.ok(info)
   assert.deepEqual(info.bbox.max, [10, 10, 10])
   assert.equal(info.triangles, 12)
-  // Volume signé d'un cube fermé : ±1000 mm³ (float32 → tolérance ; le signe
-  // dépend du sens des faces).
+  // Signed volume of a closed cube: ±1000 mm³ (float32 → tolerance; the sign
+  // depends on the face winding).
   assert.ok(Math.abs(Math.abs(info.volumeMm3) - 1000) < 0.01, `volume ${info.volumeMm3} ≈ 1000`)
 })
 
-/** Cube OBJ de w×h×d mm : 8 sommets, 6 faces quadrilatérales (éventail → 12 triangles). */
+/** OBJ cube of w×h×d mm: 8 vertices, 6 quad faces (fan → 12 triangles). */
 function objCube(w: number, h: number, d: number): string {
   const v = [
     [0, 0, 0], [w, 0, 0], [w, h, 0], [0, h, 0],
     [0, 0, d], [w, 0, d], [w, h, d], [0, h, d],
   ]
-  // Quads orientés vers l'extérieur (mêmes faces que le cube binaire, en quads).
+  // Outward-oriented quads (same faces as the binary cube, as quads).
   const quads = [
     [0, 1, 2, 3], [4, 7, 6, 5],
     [0, 4, 5, 1], [1, 5, 6, 2],
@@ -96,7 +96,7 @@ test("parseObj : cube 20×30×40 — boîte, triangles et volume", () => {
   assert.ok(info)
   assert.deepEqual(info.bbox.min, [0, 0, 0])
   assert.deepEqual(info.bbox.max, [20, 30, 40])
-  // 6 quads triangulés en éventail → 12 triangles.
+  // 6 quads fan-triangulated → 12 triangles.
   assert.equal(info.triangles, 12)
   assert.ok(Math.abs(info.volumeMm3 - 20 * 30 * 40) < 0.01, `volume ${info.volumeMm3} ≈ 24000`)
 })
@@ -108,7 +108,7 @@ test("parseObj : faces v/v/t et fichier sans face → null", () => {
   assert.equal(parseObj(Buffer.from("v 0 0 0\nv 1 1 1\n")), null)
 })
 
-/** Cube 3MF minimal : zip avec 3D/3dmodel.model (unités données en paramètre). */
+/** Minimal 3MF cube: zip with 3D/3dmodel.model (units given as parameter). */
 function threeMfCube(w: number, h: number, d: number, unit = "millimeter"): Buffer {
   const v = [
     [0, 0, 0], [w, 0, 0], [w, h, 0], [0, h, 0],
@@ -130,7 +130,7 @@ function threeMfCube(w: number, h: number, d: number, unit = "millimeter"): Buff
   return zip.toBuffer()
 }
 
-test("parse3mf : cube millimètres 10×20×30 — boîte et volume", () => {
+test("parse3mf: 10×20×30 mm cube — box and volume", () => {
   const info = parse3mf(threeMfCube(10, 20, 30))!
   assert.ok(info)
   assert.deepEqual(info.bbox.min, [0, 0, 0])
@@ -139,13 +139,13 @@ test("parse3mf : cube millimètres 10×20×30 — boîte et volume", () => {
   assert.ok(Math.abs(info.volumeMm3 - 6000) < 0.01, `volume ${info.volumeMm3} ≈ 6000`)
 })
 
-test("parse3mf : unités pouces converties en mm", () => {
+test("parse3mf: inch units converted to mm", () => {
   const info = parse3mf(threeMfCube(1, 1, 1, "inch"))!
   assert.ok(info)
   assert.deepEqual(info.bbox.max, [25.4, 25.4, 25.4])
 })
 
-test("parse3mf : zip sans modèle ou illisible → null", () => {
+test("parse3mf: zip without model or unreadable → null", () => {
   const zip = new AdmZip()
   zip.addFile("readme.txt", Buffer.from("rien"))
   assert.equal(parse3mf(zip.toBuffer()), null)
@@ -159,20 +159,20 @@ test("parseMesh : aiguille selon l'extension", () => {
   assert.equal(parseMesh(".ply", Buffer.from("x")), null)
 })
 
-test("fitInPrinter : pièce qui rentre droit", () => {
+test("fitInPrinter: part that fits straight", () => {
   const r = fitInPrinter({ min: [0, 0, 0], max: [100, 100, 100] }, 200, 200, 200)
   assert.equal(r.fits, true)
   assert.equal(r.maxScale, 2)
 })
 
-test("fitInPrinter : pièce trop grande", () => {
+test("fitInPrinter: part too large", () => {
   const r = fitInPrinter({ min: [0, 0, 0], max: [300, 300, 300] }, 200, 200, 200)
   assert.equal(r.fits, false)
   assert.equal(r.fitsRotated, false)
   assert.ok(r.maxScale < 1)
 })
 
-test("fitInPrinter : pièce qui ne rentre qu'en tournant", () => {
+test("fitInPrinter: part that only fits when rotated", () => {
   // 240×40×30 dans une machine 220×125×250 : seul l'axe long en Z passe.
   const r = fitInPrinter({ min: [0, 0, 0], max: [240, 40, 30] }, 220, 125, 250)
   assert.equal(r.fits, false)
@@ -180,7 +180,7 @@ test("fitInPrinter : pièce qui ne rentre qu'en tournant", () => {
   assert.ok(r.maxScale >= 1)
 })
 
-test("bboxDims : arrondi au dixième", () => {
+test("bboxDims: rounded to the tenth", () => {
   const dims = bboxDims({ min: [0.04, 1, 2], max: [20.043, 31, 42] })
   assert.deepEqual(dims, [20, 30, 40])
 })

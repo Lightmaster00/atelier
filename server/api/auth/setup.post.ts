@@ -1,12 +1,12 @@
 import { getDb } from "~~/shared/db"
 import { hashPassword, isSetupDone, createSession, setSessionCookie } from "../../utils/auth"
 
-/** Installation guidée : crée le premier compte administrateur (une seule fois). */
+/** Guided setup: creates the first administrator account (once only). */
 export default defineEventHandler(async (event) => {
-  if (isSetupDone()) throw createError({ statusCode: 403, statusMessage: "installation déjà effectuée" })
+  if (isSetupDone()) throw createError({ statusCode: 403, statusMessage: "setup already completed" })
   const body = await readBody<{ username?: string; password?: string }>(event)
   if (!body.username?.trim() || !body.password || body.password.length < 8) {
-    throw createError({ statusCode: 400, statusMessage: "identifiant et mot de passe (8 caractères min.) requis" })
+    throw createError({ statusCode: 400, statusMessage: "username and password (8 characters min.) required" })
   }
   const db = getDb()
   const r = db

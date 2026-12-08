@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Visionneuse 3D côté client (three.js) — STL et OBJ, chargés à la demande,
+ * Client-side 3D viewer (three.js) — STL and OBJ, loaded on demand,
  * aucun rendu serveur. Le fichier est servi par /api/file.
  */
 const props = defineProps<{ url: string; format?: string }>()
@@ -58,7 +58,7 @@ onMounted(async () => {
     }
     scene.add(object)
 
-    // Cadrage : centre la pièce et place la caméra selon sa boîte englobante.
+    // Framing: centers the part and places the camera from its bounding box.
     const box = new THREE.Box3().setFromObject(object)
     const center = box.getCenter(new THREE.Vector3())
     const size = box.getSize(new THREE.Vector3())

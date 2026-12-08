@@ -1,6 +1,6 @@
 import { getDb } from "~~/shared/db"
 
-/** Facettes pour les puces de filtres : licences, créateurs, types, complétudes. */
+/** Facets for filter chips: licenses, creators, types, completeness values. */
 export default defineEventHandler(() => {
   const db = getDb()
   const facet = (col: string) =>

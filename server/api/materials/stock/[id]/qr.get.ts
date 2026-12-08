@@ -2,8 +2,8 @@ import QRCode from "qrcode"
 import { getDb } from "~~/shared/db"
 
 /**
- * Étiquette QR d'une bobine ou bouteille : encodé, le scan ouvre sa fiche
- * dans l'appli (page Matériaux, ligne surlignée). Imprimable.
+ * QR label for a spool or bottle: scanning it opens its page
+ * in the app (Materials page, highlighted row). Printable.
  */
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, "id"))

@@ -2,9 +2,9 @@ import { getDb } from "~~/shared/db"
 import { writeMetaLocked, readMeta } from "../../../../robot/meta"
 
 /**
- * Résout la file « À vérifier » (suggestion IA sous le seuil) :
- * - accept : la licence suggérée est verrouillée comme vraie ;
- * - dismiss : on écarte la suggestion, le modèle reste sans licence.
+ * Resolves the “To verify” queue (AI suggestion below the threshold):
+ * - accept: the suggested license is locked as true;
+ * - dismiss: the suggestion is dropped, the model stays without a license.
  */
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, "id"))
@@ -15,12 +15,12 @@ export default defineEventHandler(async (event) => {
   const model = db.prepare("SELECT path, verify_suggestion FROM models WHERE id = ?").get(id) as
     | { path: string; verify_suggestion: string | null }
     | undefined
-  if (!model) throw createError({ statusCode: 404, statusMessage: "modèle introuvable" })
+  if (!model) throw createError({ statusCode: 404, statusMessage: "model not found" })
 
   if (body.action === "accept") {
-    // Licence fournie à la main, ou suggestion IA nettoyée du « (xx %) ».
+    // Hand-provided license, or AI suggestion cleaned of the “(xx %)” suffix.
     const license = body.license?.trim() || model.verify_suggestion?.replace(/\s*\(\d+\s*%\)$/, "").trim()
-    if (!license) throw createError({ statusCode: 400, statusMessage: "aucune licence à accepter" })
+    if (!license) throw createError({ statusCode: 400, statusMessage: "no license to accept" })
     writeMetaLocked(model.path, { license })
     db.prepare("UPDATE models SET license = ?, verify_state = 'ok', verify_suggestion = NULL WHERE id = ?").run(license, id)
 
@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
     return { ok: true, license }
   }
 
-  // dismiss : on écarte la suggestion ; le champ meta est conservé pour mémoire.
+  // dismiss: the suggestion is dropped; the meta field is kept for the record.
   db.prepare("UPDATE models SET verify_state = 'ok', verify_suggestion = NULL WHERE id = ?").run(id)
   void readMeta(model.path)
   return { ok: true, dismissed: true }

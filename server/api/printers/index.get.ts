@@ -1,6 +1,6 @@
 import { getDb } from "~~/shared/db"
 
-/** Liste des imprimantes avec leurs préréglages. */
+/** Printer list with their presets. */
 export default defineEventHandler(() => {
   const db = getDb()
   const printers = db.prepare("SELECT * FROM printers ORDER BY name").all()

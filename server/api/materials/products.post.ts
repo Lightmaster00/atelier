@@ -1,6 +1,6 @@
 import { getDb } from "~~/shared/db"
 
-/** Ajoute un fabricant ou un produit (selon la présence de `technology`). */
+/** Adds a manufacturer or a product (depending on the presence of `technology`). */
 export default defineEventHandler(async (event) => {
   const db = getDb()
   const body = await readBody<Record<string, unknown>>(event)

@@ -1,13 +1,13 @@
 import { getDb } from "~~/shared/db"
 
-/** Fiche modèle : métadonnées, variantes, fichiers (avec dimensions), historique. */
+/** Model page: metadata, variants, files (with dimensions), history. */
 export default defineEventHandler((event) => {
   const id = Number(getRouterParam(event, "id"))
   if (!Number.isFinite(id)) throw createError({ statusCode: 400, statusMessage: "id invalide" })
   const db = getDb()
 
   const model = db.prepare("SELECT * FROM models WHERE id = ?").get(id)
-  if (!model) throw createError({ statusCode: 404, statusMessage: "modèle introuvable" })
+  if (!model) throw createError({ statusCode: 404, statusMessage: "model not found" })
 
   const variants = db.prepare("SELECT * FROM variants WHERE model_id = ? ORDER BY name").all(id)
   const files = db.prepare(
@@ -16,7 +16,7 @@ export default defineEventHandler((event) => {
      WHERE f.model_id = ? ORDER BY f.is_image, f.rel_path`,
   ).all(id)
 
-  // Dimensions lues depuis la boîte englobante stockée.
+  // Dimensions read from the stored bounding box.
   const filesWithDims = (files as Array<Record<string, unknown>>).map((f) => {
     let dims: [number, number, number] | null = null
     if (f.bbox_json) {

@@ -2,7 +2,7 @@ import { getDb, setSetting } from "~~/shared/db"
 
 const ALLOWED = ["kwh_price", "resin_margin", "dry_days"]
 
-/** Met à jour un réglage. */
+/** Updates one setting. */
 export default defineEventHandler(async (event) => {
   const body = await readBody<Record<string, string>>(event)
   const db = getDb()

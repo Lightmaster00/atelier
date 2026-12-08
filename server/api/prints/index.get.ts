@@ -1,6 +1,6 @@
 import { getDb } from "~~/shared/db"
 
-/** Historique d'impression, filtrable par résultat et imprimante. */
+/** Print history, filterable by result and printer. */
 export default defineEventHandler((event) => {
   const query = getQuery(event)
   const db = getDb()

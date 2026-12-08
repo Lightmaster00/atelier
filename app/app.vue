@@ -9,8 +9,8 @@ onMounted(async () => {
   initLocale()
   try {
     user.value = await $fetch("/api/auth/me")
-    // Installation guidée : premier lancement → page Démarrage tant que
-    // la bibliothèque n'est pas scannée ou qu'aucune imprimante n'existe.
+    // Guided setup: first launch → Setup page until
+    // the library is not scanned or no printer exists yet.
     if (route.path === "/") {
       const s = await $fetch<{ library_configured: boolean; models_count: number; printers_count: number; last_scan: string | null }>("/api/setup/status").catch(() => null)
       if (s && (!s.library_configured || (!s.last_scan && s.models_count === 0) || s.printers_count === 0)) {

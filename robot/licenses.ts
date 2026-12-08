@@ -2,10 +2,10 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
 /**
- * Dictionnaire de licences et d'alias — construit par le robot lui-même :
- * agrégation des paires « alias → licence » observées dans les Info.nfo
- * et les noms de dossiers entre parenthèses (« Nami (One Piece) »).
- * Enrichi ensuite par les corrections manuelles (verrouillées côté meta).
+ * License and alias dictionary — built by the robot itself:
+ * aggregating “alias → license” pairs observed in Info.nfo files
+ * and parenthesized folder names (“Nami (One Piece)”).
+ * Then enriched by manual corrections (locked on the meta side).
  */
 
 export interface LicenseEntry {
@@ -39,7 +39,7 @@ export function readInfoNfo(modelDir: string): { series?: string; character?: st
 
 const DICT_FILE = "license-dictionary.json"
 
-/** Agrège les observations en un dictionnaire alias → licence (appdata). */
+/** Aggregates observations into an alias → license dictionary (appdata). */
 export function buildDictionary(observations: Map<string, string>, appdata: string) {
   const counts = new Map<string, Map<string, number>>()
   for (const [alias, license] of observations) {
@@ -50,7 +50,7 @@ export function buildDictionary(observations: Map<string, string>, appdata: stri
 
   const dict: Record<string, LicenseEntry> = {}
   for (const [alias, byLicense] of counts) {
-    // Licence la plus observée pour cet alias ; les désaccords sont signalés.
+    // Most observed license for this alias; disagreements are reported.
     let best = ""
     let bestCount = 0
     for (const [license, count] of byLicense) {

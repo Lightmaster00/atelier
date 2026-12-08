@@ -1,48 +1,48 @@
-# Contribuer à Atelier
+# Contributing to Atelier
 
-Merci de ton intérêt ! Atelier est une appli web auto-hébergée pour gérer une bibliothèque de modèles 3D. Conception complète : [Library 3d.md](./Library%203d.md).
+Thanks for your interest! Atelier is a self-hosted web app to manage a 3D model library. Full design document: [Library 3d.md](./Library%203d.md).
 
-## Licence
+## License
 
-Le serveur est publié sous **AGPL-3.0** (voir [LICENSE](./LICENSE)). Toute contribution externe implique l'accord de céder les droits de reproduction sur la version communautaire (CLA simple : ton contribute note « ICGA » dans le message de commit).
+The server is published under **AGPL-3.0** (see [LICENSE](./LICENSE)). Any external contribution implies agreeing to transfer reproduction rights on the community version (simple CLA: write “ICGA” in your commit message as contributor note).
 
-## Règles fermes du projet
+## Firm project rules
 
-Ces règles ne sont pas négociables — une PR qui les viole sera refusée :
+These rules are not negotiable — a PR violating them will be refused:
 
-- L'appli **ne supprime jamais** un fichier de la bibliothèque. Un rangement depuis le dossier d'arrivée est un déplacement vérifié (taille identique avant de retirer la source).
-- **Aucun hachage** des fichiers de la bibliothèque existante ; seuls les fichiers entrants (dossier d'arrivée, imports) sont hashés, pour détecter les doublons.
-- Toute correction manuelle est **verrouillée** et jamais écrasée par le robot.
-- **Aucun code de slicer** (OrcaSlicer ou autre) n'est repris dans l'appli. Un slicer intégré n'est pas prévu.
-- Aucune donnée propre à un utilisateur dans le code : chemins, imprimantes, structure de bibliothèque sont des réglages ou des fichiers de données.
+- The app **never deletes** a library file. Tidying from the arrival folder is a verified move (identical size before removing the source).
+- **No hashing** of existing library files; only incoming files (arrival folder, imports) are hashed, to detect duplicates.
+- Any manual correction is **locked** and never overwritten by the robot.
+- **No slicer code** (OrcaSlicer or any other) is reused in the app. An embedded slicer is not planned.
+- No user-specific data in the code: paths, printers, library structure are settings or data files.
 
-## Environnement de développement
+## Development environment
 
-Node 22+ recommandé (le conteneur utilise node:22).
+Node 22+ recommended (the container uses node:22).
 
 ```bash
 npm install
-cp .env.example .env   # ajuster les chemins vers une fausse bibliothèque
-npm run dev            # interface sur http://localhost:3000
-npm run robot -- --once  # un passage d'inventaire complet
+cp .env.example .env   # adjust paths to a fake library
+npm run dev            # UI on http://localhost:3000
+npm run robot -- --once  # one full inventory pass
 ```
 
-Le robot écrit un `.meta3d.json` caché dans chaque dossier de modèle et alimente l'index SQLite (reconstructible). Pour tester sans risquer ta vraie bibliothèque, monte un dossier de test.
+The robot writes a hidden `.meta3d.json` in each model folder and feeds the SQLite index (rebuildable). To test without risking your real library, mount a test folder.
 
 ## Structure
 
-- `app/` — interface Nuxt (Vue 3), une page par écran
-- `server/api/` — API REST (toute l'interface passe par elle)
-- `shared/` — base SQLite (FTS5 trigramme) et géométrie STL, partagés entre l'API et le robot
-- `robot/` — inventaire, dictionnaire de licences auto-construit, dossier d'arrivée
+- `app/` — Nuxt UI (Vue 3), one page per screen; `app/i18n/` holds the EN/FR dictionaries
+- `server/api/` — REST API (the whole UI goes through it)
+- `shared/` — SQLite database (FTS5 trigram) and mesh geometry (STL/OBJ/3MF), shared between API and robot
+- `robot/` — inventory, self-built license dictionary, arrival folder
 
 ## Conventions
 
-- TypeScript partout ; commentaires en français comme le reste du projet.
-- Une route API = un fichier dans `server/api/` (convention Nitro).
-- Les modifications de schéma passent par `shared/db.ts` (`CREATE TABLE IF NOT EXISTS` + `ALTER` tolérants à l'erreur).
-- Teste ton changement sur une fausse bibliothèque avant de proposer ; décris le test dans la PR.
+- TypeScript everywhere; comments in English like the rest of the project.
+- One API route = one file in `server/api/` (Nitro convention).
+- Schema changes go through `shared/db.ts` (`CREATE TABLE IF NOT EXISTS` + error-tolerant `ALTER`).
+- Test your change on a fake library before submitting; describe the test in the PR.
 
-## Dictionnaire de licences
+## License dictionary
 
-Le dictionnaire est un fichier de données généré et enrichi par le robot (`appdata/license-dictionary.json`). Les ajouts de licences et d'alias sont les bienvenues en PR, avec un exemple de nom de dossier réel.
+The dictionary is a data file generated and enriched by the robot (`appdata/license-dictionary.json`). License and alias additions are welcome as PRs, with an example of a real folder name.

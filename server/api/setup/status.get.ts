@@ -1,6 +1,6 @@
 import { getDb } from "~~/shared/db"
 
-/** État de l'installation guidée : bibliothèque montée ? scannée ? première imprimante ? */
+/** Guided-setup state: library mounted? scanned? first printer? */
 export default defineEventHandler(() => {
   const db = getDb()
   const models = (db.prepare("SELECT COUNT(*) AS n FROM models").get() as { n: number }).n

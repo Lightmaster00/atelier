@@ -1,4 +1,4 @@
-// Dictionnaire français — langue de référence (toutes les clés doivent exister ici).
+// French dictionary — optional translation; every key of en.ts must exist here.
 export default {
   // Commun
   "common.loading": "Chargement…",

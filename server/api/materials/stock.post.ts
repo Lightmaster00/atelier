@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   if (!body.product_id || body.remaining == null) throw createError({ statusCode: 400, statusMessage: "product_id et remaining requis" })
   const db = getDb()
 
-  // Réimport sans doublon : une spoolman_id existante est mise à jour.
+  // Re-import without duplicates: an existing spoolman_id is updated.
   if (body.spoolman_id) {
     const existing = db.prepare("SELECT id FROM stock_items WHERE spoolman_id = ?").get(body.spoolman_id) as { id: number } | undefined
     if (existing) {

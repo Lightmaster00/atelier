@@ -8,7 +8,7 @@ const MIME: Record<string, string> = {
 }
 
 /**
- * Sert un fichier de la bibliothèque (vignettes, galerie, instructions PDF).
+ * Serves a library file (thumbnails, gallery, PDF instructions).
  * Garde-fou strict : uniquement sous ATELIER_LIBRARY_PATH.
  */
 export default defineEventHandler((event) => {
@@ -19,7 +19,7 @@ export default defineEventHandler((event) => {
   const root = path.resolve(process.env.ATELIER_LIBRARY_PATH ?? "")
   const abs = path.resolve(root, requested)
   if (!root || !abs.startsWith(root + path.sep)) {
-    throw createError({ statusCode: 403, statusMessage: "chemin hors bibliothèque" })
+    throw createError({ statusCode: 403, statusMessage: "path outside the library" })
   }
   if (!existsSync(abs) || !statSync(abs).isFile()) {
     throw createError({ statusCode: 404, statusMessage: "fichier introuvable" })
@@ -27,7 +27,7 @@ export default defineEventHandler((event) => {
 
   const ext = path.extname(abs).toLowerCase()
   setResponseHeader(event, "content-type", MIME[ext] ?? "application/octet-stream")
-  // Les images s'affichent en ligne ; le reste se télécharge.
+  // Images display inline; everything else downloads.
   if (!MIME[ext]?.startsWith("image/")) {
     setResponseHeader(event, "content-disposition", `attachment; filename="${path.basename(abs)}"`)
   }

@@ -16,11 +16,11 @@ const data = ref<{ model: Record<string, any>; variants: Variant[]; files: FileR
 const printers = ref<Printer[]>([])
 const stock = ref<Array<Record<string, any>>>([])
 
-// Édition manuelle (verrouillée côté robot)
+// Manual edit (locked on the robot side)
 const editing = ref(false)
 const editForm = reactive({ license: "", character: "", creator: "", type: "" })
 
-// Sélection de pièces + panneau Imprimer
+// Part selection + Print panel
 const selected = ref<Set<number>>(new Set())
 const printerId = ref<number | null>(null)
 const presetId = ref<number | null>(null)
@@ -32,7 +32,7 @@ const estimating = ref(false)
 const printForm = reactive({ result: "reussi", notes: "" })
 const photoFile = ref<File | null>(null)
 
-// Visionneuse 3D : fichier sélectionné pour aperçu
+// 3D viewer: file selected for preview
 const viewerFile = ref<FileRow | null>(null)
 function viewerUrl(f: FileRow): string {
   return `/api/file?path=${encodeURIComponent((data.value!.model.path as string) + "/" + f.rel_path)}`
@@ -46,7 +46,7 @@ async function load() {
   const mats = await $fetch("/api/materials").catch(() => null)
   stock.value = (mats?.stock ?? []).filter((s: any) => !s.archived)
 
-  // La dernière recette réussie est proposée par défaut la fois suivante.
+  // The last successful recipe is proposed by default next time.
   if (!prefilled.value && data.value.prints.length) {
     const last = data.value.prints.find((p: any) => p.result === "reussi")
     if (last) {
@@ -154,7 +154,7 @@ async function recordPrint() {
   <main v-if="data">
     <p><NuxtLink to="/">{{ t("model.backToLibrary") }}</NuxtLink></p>
 
-    <!-- En-tête : nom + métadonnées éditables -->
+    <!-- Header: name + editable metadata -->
     <div class="panel">
       <h1 style="margin-top: 0">{{ data.model.name }}</h1>
       <div v-if="!editing" style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center">
@@ -194,7 +194,7 @@ async function recordPrint() {
       </div>
     </div>
 
-    <!-- Pièces + Imprimer -->
+    <!-- Parts + Print -->
     <div class="panel">
       <h2 style="margin-top: 0">{{ t("model.parts") }}</h2>
       <div v-if="data.variants.length > 1" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.6rem">
@@ -257,7 +257,7 @@ async function recordPrint() {
           <p class="small muted">{{ estimate.note }}</p>
         </div>
 
-        <!-- « J'ai imprimé ça » -->
+        <!-- “I printed this” -->
         <div style="margin-top: 0.8rem; border-top: 1px solid var(--border); padding-top: 0.8rem">
           <strong>{{ t("model.iPrintedThis") }}</strong>
           <div style="display: flex; gap: 0.5rem; margin-top: 0.4rem; flex-wrap: wrap">
@@ -277,7 +277,7 @@ async function recordPrint() {
       </div>
     </div>
 
-    <!-- Historique du modèle -->
+    <!-- Model history -->
     <div v-if="data.prints.length" class="panel">
       <h2 style="margin-top: 0">{{ t("model.printHistory") }}</h2>
       <table>

@@ -1,6 +1,6 @@
 /**
- * Parseurs d'export Spoolman (CSV ou JSON) — partagés entre l'API et les tests.
- * Tolérants aux champs imbriqués (JSON Spoolman) comme aux en-têtes FR/EN (CSV).
+ * Spoolman export parsers (CSV or JSON) — shared between the API and the tests.
+ * Tolerant of nested fields (Spoolman JSON) as well as FR/EN headers (CSV).
  */
 
 export interface ParsedSpool {
@@ -19,7 +19,7 @@ export function num(v: unknown): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
-/** Export JSON Spoolman (tableau de bobines, champs imbriqués ou plats). */
+/** Spoolman JSON export (spool array, nested or flat fields). */
 export function parseSpoolmanJson(text: string): ParsedSpool[] {
   const data = JSON.parse(text)
   const rows = Array.isArray(data) ? data : Array.isArray(data.spools) ? data.spools : []
@@ -41,7 +41,7 @@ export function parseSpoolmanJson(text: string): ParsedSpool[] {
   return out
 }
 
-/** CSV : en-têtes courants reconnus (FR/EN), séparateur , ou ; détecté. */
+/** CSV: common headers recognized (FR/EN), , or ; separator detected. */
 export function parseSpoolmanCsv(text: string): ParsedSpool[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "")
   if (lines.length < 2) return []
@@ -75,7 +75,7 @@ export function parseSpoolmanCsv(text: string): ParsedSpool[] {
   return out
 }
 
-/** Détecte le format et parse. */
+/** Detects the format and parses. */
 export function parseSpoolmanFile(text: string, filename = ""): ParsedSpool[] {
   const trimmed = text.trimStart()
   if (/\.json$/i.test(filename) || trimmed.startsWith("[") || trimmed.startsWith("{")) {

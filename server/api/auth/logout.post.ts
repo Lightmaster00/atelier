@@ -1,6 +1,6 @@
 import { deleteSession } from "../../utils/auth"
 
-/** Déconnexion : supprime la session courante. */
+/** Log out: deletes the current session. */
 export default defineEventHandler((event) => {
   const cookies = event.node.req.headers.cookie ?? ""
   const match = cookies.match(/(?:^|;\s*)atelier_session=([a-f0-9]+)/)

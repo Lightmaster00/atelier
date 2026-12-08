@@ -1,47 +1,51 @@
 # Changelog
 
-Toutes les évolutions notables de ce projet sont documentées dans ce fichier.
+All notable changes to this project are documented in this file.
 
-## Non publié
+## Unreleased
 
-### Géométrie 3MF et OBJ
-- Lecture serveur de la géométrie pour les maillages **OBJ** (faces en éventail, formats `v`, `v/v/t`, `v//t`) et **3MF** (`3D/3dmodel.model`, unités millimètre/pouce/mètre…) : dimensions, volume signé et « ça rentre » désormais disponibles pour ces formats, comme pour le STL.
-- Visionneuse 3D client étendue aux fichiers OBJ (three.js `OBJLoader`) ; bouton « Voir 3D » affiché pour STL et OBJ.
-- 5 nouveaux tests (parseurs OBJ/3MF + aiguille `parseMesh`) : 36 au total.
+### Universal English project
+- Whole codebase, docs and Unraid template translated to English; API error messages and robot logs/notes now in English. English is the default UI language (French still auto-detected from the browser and available via the switcher).
+- Canonical enum values stored by the robot stay as-is (translated at display time); GHCR image reference lowercased in the Unraid template (`ghcr.io/lightmaster00/atelier`).
 
-### Internationalisation FR/EN
-- Interface entièrement traduisible : dictionnaires `app/i18n/fr.ts` et `app/i18n/en.ts`, composable maison `useI18n` (aucune dépendance externe).
-- Sélecteur FR/EN dans la barre supérieure ; préférence persistée (localStorage) ; détection de la langue du navigateur au premier lancement (anglais → EN, sinon FR).
-- Énumérations posées par le robot traduites à l'affichage : complétude, type de modèle, résultat d'impression, confiance du rangement, technologie (« ça rentre » inclus).
+### 3MF and OBJ geometry
+- Server-side geometry reading for **OBJ** meshes (fan-triangulated faces, `v`, `v/v/t`, `v//t` formats) and **3MF** (`3D/3dmodel.model`, millimeter/inch/meter units…): dimensions, signed volume and “does it fit” now available for these formats, like STL.
+- Client 3D viewer extended to OBJ files (three.js `OBJLoader`); “View 3D” button shown for STL and OBJ.
+- 5 new tests (OBJ/3MF parsers + `parseMesh` dispatcher): 36 total.
 
-## 0.1.0 — 8 décembre 2026
+### FR/EN internationalization
+- Fully translatable UI: `app/i18n/fr.ts` and `app/i18n/en.ts` dictionaries, home-grown `useI18n` composable (no external dependency).
+- FR/EN switcher in the top bar; preference persisted (localStorage); browser language detected on first launch.
+- Robot-provided enumerations translated at display: completeness, model type, print result, tidying confidence, technology (“does it fit” included).
 
-Première version complète (V1a + V1b en socle).
+## 0.1.0 — December 8, 2026
 
-### Robot de métadonnées
-- Inventaire des dossiers de modèle (profondeur configurable, défaut 4), rescanning complet chaque nuit.
-- Licence / personnage : `Info.nfo`, noms entre parenthèses, dictionnaire auto-construit, suggestion IA Ollama optionnelle (file « À vérifier » sous le seuil).
-- Type (Miniature JDR, Buste, Chibi, Diorama, Déco, Pièce fonctionnelle, Figurine…), variantes reconnues (Supported, SFW/NSFW, échelles 1/4–1/24…).
-- Complétude : référence `Info.nfo`, trous de séries numérotées, paires gauche/droite, archives à extraire.
-- `.meta3d.json` par modèle = source de vérité ; corrections manuelles verrouillées ; réconciliation des orphelins (nettoyage sur demande explicite).
-- Dossier d'arrivée surveillé : extraction zip, rangement automatique en confiance haute, file « À ranger » sinon ; doublons détectés par empreinte SHA-256 des fichiers entrants uniquement.
+First complete version (V1a + V1b as the foundation).
 
-### Bibliothèque et interface
-- Fiche par modèle : galerie, onglets de variantes, pièces avec dimensions et volume, visionneuse 3D STL (three.js), statut manuel (« vérifié complet », « imprimé avec succès »).
-- Recherche multilingue FR/EN/JA (FTS5 trigramme + repli LIKE < 3 caractères), filtres par licence, créateur, type, complétude.
-- Panneau Imprimer : « ça rentre » sur chaque imprimante (6 orientations), échelle maximale, estimation résine (volume × marge supports, temps ≈ ordre de grandeur) et FDM (poids par densité), coût et vérification de stock.
-- Export slicer en un clic (fichier d'original ou .zip groupé, nom porteur de l'ID modèle) ; retour des G-code/.ctb par dossier surveillé ou glisser-déposer, rattachement automatique.
+### Metadata robot
+- Model folder inventory (configurable depth, default 4), full rescan every night.
+- License / character: `Info.nfo`, parenthesized names, self-built dictionary, optional Ollama AI suggestion (“To verify” queue below the threshold).
+- Type (tabletop mini, bust, chibi, diorama, décor, functional part, figure…), recognized variants (Supported, SFW/NSFW, scales 1/4–1/24…).
+- Completeness: `Info.nfo` reference, numbered-series gaps, left/right pairs, archives to extract.
+- Per-model `.meta3d.json` = source of truth; manual corrections locked; orphan reconciliation (cleanup only on explicit request).
+- Watched arrival folder: zip extraction, automatic filing at high confidence, “To tidy” queue otherwise; duplicates detected via SHA-256 fingerprints of incoming files only.
 
-### Matières et imprimantes
-- Fabricants, produits, bobines/bouteilles ; déduction à l'enregistrement d'une impression ; alerte « à sécher » ; QR codes par bobine.
-- Import Spoolman : API (réimport sans doublon) ou fichier CSV/JSON déposé.
-- Imprimantes et préréglages ; catalogue de modèles avec préremplissage.
+### Library and UI
+- Per-model page: gallery, variant tabs, parts with dimensions and volume, STL 3D viewer (three.js), manual status (“verified complete”, “printed successfully”).
+- Multilingual FR/EN/JA search (FTS5 trigram + LIKE fallback under 3 characters), filters by license, creator, type, completeness.
+- Print panel: “does it fit” per printer (6 orientations), max scale, resin estimation (volume × support margin, time ≈ order of magnitude) and FDM (weight by density), cost and stock check.
+- One-click slicer export (original file or grouped .zip, name carrying the model id); G-code/.ctb back via watched folder or drag-and-drop, automatic attachment.
 
-### Historique
-- Entrées complètes (pièces, imprimante, matière, estimation, coût, résultat, cause, notes, photo).
+### Materials and printers
+- Manufacturers, products, spools/bottles; deduction when recording a print; “needs drying” alert; per-spool QR codes.
+- Spoolman import: API (duplicate-free re-import) or dropped CSV/JSON file.
+- Printers and presets; model catalog with pre-filling.
 
-### Technique
-- Un seul conteneur Docker : interface Nuxt + API Nitro + robot ; SQLite FTS5 trigramme ; OpenAPI 3.1 généré (`/_openapi.json`, 43 routes).
-- Comptes administrateur/membres, sessions cookie, jetons par appareil ; connexion distante non chiffrée refusée.
-- Installation guidée au premier lancement (page Démarrage).
-- Suite de tests : 31 tests unitaires sur la géométrie STL, les règles du robot et les parseurs Spoolman (`npm test`).
+### History
+- Complete entries (parts, printer, material, estimate, cost, result, cause, notes, photo).
+
+### Technical
+- Single Docker container: Nuxt UI + Nitro API + robot; SQLite FTS5 trigram; generated OpenAPI 3.1 (`/_openapi.json`, 43 routes).
+- Admin/member accounts, cookie sessions, per-device tokens; unencrypted remote connections refused.
+- Guided setup on first launch (Setup page).
+- Test suite: unit tests on STL geometry, robot rules and Spoolman parsers (`npm test`).

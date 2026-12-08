@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Connexion + installation guidée (premier lancement : création du compte admin).
+// Sign-in + guided setup (first launch: admin account creation).
 const { t } = useI18n()
 
 const router = useRouter()

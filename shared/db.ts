@@ -3,8 +3,8 @@ import { mkdirSync } from "node:fs"
 import path from "node:path"
 
 /**
- * Base SQLite dans appdata — index reconstructible à partir des
- * `.meta3d.json` de la bibliothèque (voir conception, section Robot).
+ * SQLite database in appdata — an index rebuildable from the
+ * library `.meta3d.json` files (see design doc, Robot section).
  * Recherche plein texte FTS5 avec tokenizer trigramme : indispensable
  * pour le japonais / CJK (unicode61 ne les segmente pas).
  */
@@ -36,7 +36,7 @@ function migrate(db: Database.Database) {
       type          TEXT,
       completeness  TEXT DEFAULT 'non vérifié',
       manual_status TEXT,             -- 'verifie_complet' | 'imprime_avec_succes' (prime sur l'auto)
-      verify_state  TEXT DEFAULT 'ok',-- 'a_verifier' si licence suggérée sous le seuil
+      verify_state  TEXT DEFAULT 'ok',-- 'a_verifier' when a license was suggested below the threshold
       updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -87,7 +87,7 @@ function migrate(db: Database.Database) {
       id          INTEGER PRIMARY KEY,
       name        TEXT NOT NULL UNIQUE,
       website     TEXT,
-      spool_tare_g REAL               -- poids à vide habituel d'une bobine
+      spool_tare_g REAL               -- usual empty weight of a spool
     );
 
     CREATE TABLE IF NOT EXISTS products (
@@ -98,25 +98,25 @@ function migrate(db: Database.Database) {
       subtype        TEXT,
       color_name     TEXT,
       color_hex      TEXT,
-      price_ref      REAL,            -- prix de référence (€)
+      price_ref      REAL,            -- reference price (EUR)
       diameter_mm    REAL,            -- filament
       density        REAL,            -- g/cm³ (filament)
       net_weight_g   REAL,            -- filament
-      net_volume_ml  REAL,            -- résine
-      exposure_ms    INTEGER          -- résine : exposition conseillée
+      net_volume_ml  REAL,            -- resin
+      exposure_ms    INTEGER          -- resin: recommended exposure
     );
 
     CREATE TABLE IF NOT EXISTS stock_items (
       id          INTEGER PRIMARY KEY,
       product_id  INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-      remaining   REAL NOT NULL,      -- g (filament) ou ml (résine)
+      remaining   REAL NOT NULL,      -- g (filament) or ml (resin)
       price_paid  REAL,
       bought_at   TEXT,
       opened_at   TEXT,
       location    TEXT,
       lot         TEXT,
       archived    INTEGER DEFAULT 0,
-      spoolman_id TEXT                -- conservé pour réimport sans doublon
+      spoolman_id TEXT                -- kept for duplicate-free re-import
     );
 
     CREATE TABLE IF NOT EXISTS prints (
@@ -128,7 +128,7 @@ function migrate(db: Database.Database) {
       stock_item_id INTEGER REFERENCES stock_items(id) ON DELETE SET NULL,
       pieces_json  TEXT,              -- [{fileId, relPath}]
       est_time_min REAL,
-      est_amount   REAL,              -- g ou ml estimé
+      est_amount   REAL,              -- estimated g or ml
       cost         REAL,
       result       TEXT,              -- 'reussi' | 'rate' | 'a_refaire'
       cause        TEXT,
@@ -142,7 +142,7 @@ function migrate(db: Database.Database) {
       model_id   INTEGER REFERENCES models(id) ON DELETE SET NULL,
       path       TEXT NOT NULL,
       ext        TEXT,
-      time_min   REAL,                -- lus dans l'en-tête quand disponibles
+      time_min   REAL,                -- read from the header when available
       est_amount REAL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -169,7 +169,7 @@ function migrate(db: Database.Database) {
     );
   `)
 
-  // Comptes : administrateur et membres ; jetons d'accès par appareil.
+  // Accounts: administrators and members; per-device access tokens.
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id            INTEGER PRIMARY KEY,
@@ -194,12 +194,12 @@ function migrate(db: Database.Database) {
     );
   `)
 
-  // Doublons : empreinte SHA-256 des fichiers entrants (jamais de la bibliothèque).
+  // Duplicates: SHA-256 fingerprint of incoming files (never of the library).
   try {
     db.exec("ALTER TABLE tidy_queue ADD COLUMN file_hashes_json TEXT")
-  } catch { /* déjà présente */ }
+  } catch { /* already present */ }
 
-  // .meta3d.json orphelins (dossier déplacé/supprimé) — nettoyage sur demande explicite.
+  // Orphan .meta3d.json (folder moved/deleted) — cleanup only on explicit request.
   db.exec(`
     CREATE TABLE IF NOT EXISTS meta_orphans (
       id          INTEGER PRIMARY KEY,
@@ -208,13 +208,13 @@ function migrate(db: Database.Database) {
     );
   `)
 
-  // Colonne ajoutée après coup (suggestion IA sous le seuil).
+  // Column added later (AI suggestion below the threshold).
   try {
     db.exec("ALTER TABLE models ADD COLUMN verify_suggestion TEXT")
-  } catch { /* déjà présente */ }
+  } catch { /* already present */ }
 }
 
-/** Réglage clé/valeur avec défaut. */
+/** Key/value setting with a default. */
 export function getSetting(db: Database.Database, key: string, fallback = ""): string {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as
     | { value: string }

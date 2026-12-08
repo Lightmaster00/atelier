@@ -2,22 +2,22 @@ import { getDb } from "~~/shared/db"
 import { writeMetaLocked } from "../../../../robot/meta"
 
 /**
- * Édition manuelle d'une fiche : licence, personnage, créateur, type.
- * Toute valeur modifiée à la main est VERROUILLÉE dans le .meta3d.json
- * et jamais écrasée par le robot.
+ * Manual edit of a model page: license, character, creator, type.
+ * Any hand-edited value is LOCKED in the .meta3d.json
+ * and never overwritten by the robot.
  */
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, "id"))
   const db = getDb()
   const model = db.prepare("SELECT path FROM models WHERE id = ?").get(id) as { path: string } | undefined
-  if (!model) throw createError({ statusCode: 404, statusMessage: "modèle introuvable" })
+  if (!model) throw createError({ statusCode: 404, statusMessage: "model not found" })
 
   const body = await readBody<{ license?: string; character?: string; creator?: string; type?: string }>(event)
   const patch: Record<string, string> = {}
   for (const key of ["license", "character", "creator", "type"] as const) {
     if (typeof body[key] === "string" && body[key]!.trim()) patch[key] = body[key]!.trim()
   }
-  if (Object.keys(patch).length === 0) throw createError({ statusCode: 400, statusMessage: "rien à modifier" })
+  if (Object.keys(patch).length === 0) throw createError({ statusCode: 400, statusMessage: "nothing to update" })
 
   writeMetaLocked(model.path, patch)
 

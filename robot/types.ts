@@ -1,6 +1,6 @@
 /**
- * Type de modèle d'après la catégorie (dossier de niveau 1) et des mots-clés
- * dans le nom. Listes en données, pas en code métier figé.
+ * Model type from the category (level-1 folder) and keywords
+ * in the name. Data-driven lists, not hardcoded business logic.
  */
 
 const TYPE_RULES: Array<{ type: string; keywords: RegExp }> = [
@@ -27,7 +27,7 @@ const CATEGORY_HINTS: Record<string, string> = {
   decoration: "Déco",
 }
 
-/** Classe un modèle : catégorie d'abord, puis mots-clés du nom. */
+/** Classifies a model: category first, then name keywords. */
 export function classifyType(category: string, name: string): string {
   const catLower = category.toLowerCase()
   for (const [hint, type] of Object.entries(CATEGORY_HINTS)) {
@@ -36,5 +36,5 @@ export function classifyType(category: string, name: string): string {
   for (const rule of TYPE_RULES) {
     if (rule.keywords.test(name)) return rule.type
   }
-  return "Figurine" // défaut : la bibliothèque est dominée par des figurines
+  return "Figurine" // default: the library is dominated by figures
 }

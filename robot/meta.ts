@@ -2,10 +2,10 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs"
 import path from "node:path"
 
 /**
- * `.meta3d.json` caché dans chaque dossier de modèle = source de vérité.
+ * The hidden `.meta3d.json` in each model folder = source of truth.
  * La base SQLite n'est qu'un index reconstructible.
- * Toute valeur dont la clé est dans `locks` est verrouillée : le robot
- * ne l'écrase jamais (correction manuelle).
+ * Any value whose key is in `locks` is locked: the robot
+ * never overwrites it (manual correction).
  */
 
 export interface Meta3d {
@@ -14,9 +14,9 @@ export interface Meta3d {
   character?: string
   creator?: string
   type?: string
-  /** Suggestion IA non validée (file « À vérifier ») — jamais traitée comme une licence. */
+  /** Unvalidated AI suggestion (“To verify” queue) — never treated as a license. */
   license_suggestion?: string
-  /** Clés verrouillées par correction manuelle. */
+  /** Keys locked by manual correction. */
   locks: Record<string, boolean>
 }
 
@@ -35,14 +35,14 @@ export function readMeta(modelDir: string): Meta3d | null {
       return { locks: {}, ...parsed } as Meta3d
     }
   } catch {
-    console.warn(`[meta] ${p} illisible, ignoré`)
+    console.warn(`[meta] ${p} unreadable, skipped`)
   }
   return null
 }
 
 /**
- * Écrit un patch en verrouillant chaque champ fourni : la valeur devient
- * la source de vérité et le robot ne l'écrasera plus jamais.
+ * Writes a patch while locking every provided field: the value becomes
+ * the source of truth and the robot will never overwrite it again.
  */
 export function writeMetaLocked(modelDir: string, patch: Record<string, string>): Meta3d {
   const current = readMeta(modelDir) ?? { version: 1 as const, locks: {} }
@@ -56,14 +56,14 @@ export function writeMetaLocked(modelDir: string, patch: Record<string, string>)
   return merged
 }
 
-/** Fusionne un patch sans jamais toucher aux champs verrouillés. */
+/** Merges a patch without ever touching locked fields. */
 export function writeMeta(modelDir: string, patch: Partial<Meta3d>): Meta3d {
   const current = readMeta(modelDir) ?? { version: 1 as const, locks: {} }
   const merged: Meta3d = { ...current, locks: { ...(current.locks ?? {}) } }
 
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined || value === null || value === "") continue
-    if (merged.locks[key]) continue // verrouillé : jamais écrasé
+    if (merged.locks[key]) continue // locked: never overwritten
     ;(merged as Record<string, unknown>)[key] = value
   }
 

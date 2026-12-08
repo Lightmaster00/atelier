@@ -1,8 +1,8 @@
 import { getDb } from "~~/shared/db"
 
 /**
- * Statut manuel : « vérifié complet » ou « imprimé avec succès ».
- * Il prime sur la détection automatique. null pour retirer.
+ * Manual status: “verified complete” or “printed successfully”.
+ * It overrides automatic detection. null removes it.
  */
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, "id"))
@@ -13,6 +13,6 @@ export default defineEventHandler(async (event) => {
   }
   const db = getDb()
   const result = db.prepare("UPDATE models SET manual_status = ? WHERE id = ?").run(body.manual_status, id)
-  if (result.changes === 0) throw createError({ statusCode: 404, statusMessage: "modèle introuvable" })
+  if (result.changes === 0) throw createError({ statusCode: 404, statusMessage: "model not found" })
   return { ok: true }
 })

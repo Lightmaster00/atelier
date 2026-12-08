@@ -1,4 +1,4 @@
 import { PRINTER_CATALOG } from "~~/shared/printer-catalog"
 
-/** Catalogue de modèles d'imprimantes (données ouvertes, contribuables). */
+/** Printer model catalog (open data, contributor-friendly). */
 export default defineEventHandler(() => PRINTER_CATALOG)

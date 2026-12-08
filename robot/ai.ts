@@ -1,9 +1,9 @@
 import { config } from "./config"
 
 /**
- * Connecteur Ollama optionnel — dernier recours de la détection de licence,
- * après Info.nfo, les noms entre parenthèses et le dictionnaire auto-construit.
- * Désactivable : sans ATELIER_OLLAMA_URL, l'appli marche sans IA.
+ * Optional Ollama connector — last resort of license detection,
+ * after Info.nfo, parenthesized names and the self-built dictionary.
+ * Disableable: without ATELIER_OLLAMA_URL, the app runs without AI.
  */
 
 export interface AiSuggestion {
@@ -11,14 +11,14 @@ export interface AiSuggestion {
   score: number // 0..1
 }
 
-/** Demande à Ollama une suggestion de licence pour un nom de modèle. */
+/** Asks Ollama for a license suggestion for a model name. */
 export async function suggestLicense(name: string): Promise<AiSuggestion | null> {
   if (!config.ollamaUrl) return null
   const prompt =
-    `Voici le nom d'un fichier de modèle 3D à imprimer : « ${name} ».\n` +
-    `À quelle licence (franchise, anime, jeu, série) ce modèle appartient-il ?\n` +
-    `Réponds UNIQUEMENT par un JSON : {"license": "nom de la licence", "score": 0.0 à 1.0}.\n` +
-    `Si tu ne reconnais rien ou que ce n'est pas une franchise, mets score 0.`
+    `Here is the name of a 3D model file to print: “${name}”.\n` +
+    `Which license (franchise, anime, game, TV series) does this model belong to?\n` +
+    `Answer with JSON ONLY: {"license": "license name", "score": 0.0 to 1.0}.\n` +
+    `If you recognize nothing or it is not a franchise, set score 0.`
 
   try {
     const res = await fetch(`${config.ollamaUrl}/api/generate`, {

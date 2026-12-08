@@ -4,10 +4,10 @@ import AdmZip from "adm-zip"
 import { getDb } from "~~/shared/db"
 
 /**
- * Export vers le slicer — chemin nominal : téléchargement en un clic.
- * Un seul fichier → l'original tel quel ; plusieurs pièces → .zip groupé.
- * Le nom porte l'identifiant du modèle (atelier-model<id>-…) pour que le
- * fichier découpé qui revient soit rattaché automatiquement à la bonne fiche.
+ * Export to the slicer — nominal path: one-click download.
+ * Single file → the original as-is; several parts → grouped .zip.
+ * The name carries the model id (atelier-model<id>-…) pour que le
+ * sliced file coming back is automatically attached to the right page.
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ modelId: number; filePaths: string[] }>(event)
@@ -15,13 +15,13 @@ export default defineEventHandler(async (event) => {
   const db = getDb()
 
   const model = db.prepare("SELECT * FROM models WHERE id = ?").get(body.modelId) as { path: string; name: string } | undefined
-  if (!model) throw createError({ statusCode: 404, statusMessage: "modèle introuvable" })
+  if (!model) throw createError({ statusCode: 404, statusMessage: "model not found" })
 
   const libraryRoot = process.env.ATELIER_LIBRARY_PATH ?? ""
   const absPaths: string[] = []
   for (const rel of body.filePaths) {
     const abs = path.resolve(model.path, rel)
-    // Garde-fou : uniquement dans le dossier du modèle.
+    // Guard: only inside the model folder.
     if (!abs.startsWith(path.resolve(model.path) + path.sep)) throw createError({ statusCode: 400, statusMessage: "chemin invalide" })
     if (libraryRoot && !abs.startsWith(path.resolve(libraryRoot))) throw createError({ statusCode: 400 })
     if (!existsSync(abs)) throw createError({ statusCode: 404, statusMessage: `fichier introuvable : ${rel}` })
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
     return sendStream(event, createReadStream(abs))
   }
 
-  // Plusieurs pièces : .zip groupé.
+  // Several parts: grouped .zip.
   const zip = new AdmZip()
   for (const abs of absPaths) zip.addLocalFile(abs)
   const buffer = zip.toBuffer()

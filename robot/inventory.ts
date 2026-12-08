@@ -11,10 +11,10 @@ import { detectCompleteness, countReferenceParts } from "./completeness"
 import { suggestLicense } from "./ai"
 
 /**
- * Inventaire : liste les dossiers de modèle (profondeur configurable,
- * défaut 4), relève fichiers, variantes, type et complétude ; déduit
- * licence / personnage / créateur ; écrit le `.meta3d.json` et met à jour
- * l'index SQLite + FTS. Aucun hachage dans la bibliothèque.
+ * Inventory: lists model folders (configurable depth,
+ * default 4), records files, variants, type and completeness; derives
+ * license / character / creator; writes the `.meta3d.json` and updates
+ * the SQLite + FTS index. No hashing inside the library.
  */
 
 export interface ScanStats {
@@ -24,7 +24,7 @@ export interface ScanStats {
 }
 
 interface FileRow {
-  rel: string // chemin relatif au dossier modèle, avec / comme séparateur
+  rel: string // path relative to the model folder, with / as separator
   abs: string
   ext: string
   size: number
@@ -56,8 +56,8 @@ function listFiles(dir: string): FileRow[] {
 }
 
 /**
- * Réconciliation des `.meta3d.json` orphelins : si un dossier a été déplacé
- * ou supprimé à la main, son JSON caché traîne. On les recense ; le
+ * Reconciling orphan `.meta3d.json` files: if a folder was moved
+ * or deleted by hand, its hidden JSON is left behind. We list them; the
  * nettoyage se fait sur demande explicite (jamais automatique).
  */
 function reconcileOrphans(knownModelPaths: Set<string>) {
@@ -78,13 +78,13 @@ function reconcileOrphans(knownModelPaths: Set<string>) {
       else if (e.name === ".meta3d.json") {
         const parent = path.resolve(path.dirname(full))
         if (!knownModelPaths.has(parent)) upsert.run(full)
-        else deleteRow.run(full) // le dossier est de nouveau un modèle : plus orphelin
+        else deleteRow.run(full) // the folder is a model again: no longer an orphan
       }
     }
   }
   walk(config.libraryPath)
 
-  // Nettoyage du registre : JSON supprimés entre-temps.
+  // Registry cleanup: JSON files deleted in the meantime.
   for (const row of db.prepare("SELECT id, path FROM meta_orphans").all() as Array<{ id: number; path: string }>) {
     if (!existsSync(row.path)) deleteRow.run(row.path)
   }
@@ -93,8 +93,8 @@ function reconcileOrphans(knownModelPaths: Set<string>) {
 export async function scanLibrary(): Promise<ScanStats> {
   const started = Date.now()
   const db = getDb()
-  const observations = new Map<string, string>() // licence observée → forme canonique
-  const noLicense: Array<{ path: string; name: string }> = [] // candidats à la suggestion IA
+  const observations = new Map<string, string>() // observed license → canonical form
+  const noLicense: Array<{ path: string; name: string }> = [] // candidates for AI suggestion
   const knownModelPaths = new Set<string>()
   let modelCount = 0
   let fileCount = 0
@@ -146,7 +146,7 @@ export async function scanLibrary(): Promise<ScanStats> {
     const [category, creatorRaw, collection, name] = segments
     const creator = creatorRaw === "Unknown Creator" ? "Inconnu" : creatorRaw
 
-    // Licence / personnage : Info.nfo d'abord, puis nom entre parenthèses.
+    // License / character: Info.nfo first, then the parenthesized name.
     let license: string | undefined
     let character: string | undefined
     let referenceParts: number | undefined
@@ -156,7 +156,7 @@ export async function scanLibrary(): Promise<ScanStats> {
       character = nfo.character
       try {
         referenceParts = countReferenceParts(readFileSync(path.join(modelDir, "Info.nfo"), "utf8"))
-      } catch { /* déjà lu ailleurs */ }
+      } catch { /* already read elsewhere */ }
     } else {
       const fromName = extractFromFolderName(name)
       license = fromName.license
@@ -173,7 +173,7 @@ export async function scanLibrary(): Promise<ScanStats> {
       referenceParts,
     })
 
-    // Source de vérité : .meta3d.json (champs verrouillés préservés).
+    // Source of truth: .meta3d.json (locked fields preserved).
     const existing = readMeta(modelDir)
     writeMeta(modelDir, {
       license: existing?.locks["license"] ? undefined : license ?? existing?.license,
@@ -182,7 +182,7 @@ export async function scanLibrary(): Promise<ScanStats> {
       type: existing?.locks["type"] ? undefined : type,
     })
 
-    // Variantes : sous-dossiers reconnus + « Racine » pour les fichiers à plat.
+    // Variants: recognized sub-folders + “Root” for files sitting flat.
     const variantNames = new Map<string, string>() // nom → kind
     let entries
     try {
@@ -217,7 +217,7 @@ export async function scanLibrary(): Promise<ScanStats> {
         insertVariant.run(id, ROOT_VARIANT, "autre")
         for (const [vName, kind] of variantNames) insertVariant.run(id, vName, kind)
 
-        // Géométrie : on ne reparse que les STL nouveaux ou modifiés.
+        // Geometry: only new or changed meshes are reparsed.
         const prevFiles = new Map(
           existingFiles.all(id).map((r: { rel_path: string; size: number; bbox_json: string | null }) => [r.rel_path, r]),
         )
@@ -259,7 +259,7 @@ export async function scanLibrary(): Promise<ScanStats> {
   buildDictionary(observations, config.appdata)
   reconcileOrphans(knownModelPaths)
 
-  // Dernier recours : suggestion IA (Ollama optionnel), limitée par passage.
+  // Last resort: AI suggestion (optional Ollama), capped per pass.
   if (config.ollamaUrl && noLicense.length > 0) {
     const setVerify = db.prepare("UPDATE models SET verify_state = ?, verify_suggestion = ? WHERE path = ?")
     let suggested = 0
@@ -268,11 +268,11 @@ export async function scanLibrary(): Promise<ScanStats> {
       if (!sug || sug.score <= 0) continue
       suggested++
       if (sug.score >= config.aiThreshold) {
-        // Confiance suffisante : licence appliquée (non verrouillée, le robot peut la réévaluer).
+        // High enough confidence: license applied (not locked, the robot may re-evaluate it).
         writeMeta(item.path, { license: sug.license })
         db.prepare("UPDATE models SET license = ?, verify_state = 'ok', verify_suggestion = NULL WHERE path = ?").run(sug.license, item.path)
       } else {
-        // Sous le seuil : file « À vérifier », la licence reste vide tant que l'humain n'a pas tranché.
+        // Below threshold: “To verify” queue, license stays empty until a human decides.
         writeMeta(item.path, { license_suggestion: sug.license })
         setVerify.run("a_verifier", `${sug.license} (${Math.round(sug.score * 100)} %)`, item.path)
       }

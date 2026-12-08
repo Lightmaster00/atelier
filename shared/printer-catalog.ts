@@ -1,10 +1,10 @@
 /**
- * Catalogue de modèles d'imprimantes — fichier de données ouvert aux
- * contributions (aucune donnée propre à un utilisateur). À l'ajout d'une
- * imprimante, on choisit son modèle dans la liste : volume, technologie et
- * slicer conseillé sont préremplis.
+ * Printer model catalog — a data file open to
+ * contributions (no user-specific data). When adding a
+ * printer, its model is picked from the list: volume, technology and
+ * suggested slicer are pre-filled.
  *
- * Pour contribuer : ajouter une entrée avec les spécifications publiques
+ * To contribute: add an entry with the public specifications
  * du constructeur (volume en mm), puis une PR.
  */
 
@@ -21,7 +21,7 @@ export const PRINTER_CATALOG: CatalogPrinter[] = [
   // Elegoo — FDM
   { name: "Elegoo Neptune 4 Max", technology: "fdm", volume_x: 420, volume_y: 420, volume_z: 480, slicer: "OrcaSlicer / Elegoo Slicer" },
   { name: "Elegoo Centauri Carbon", technology: "fdm", volume_x: 256, volume_y: 256, volume_z: 256, slicer: "Elegoo Slicer / OrcaSlicer" },
-  // Elegoo — résine MSLA
+  // Elegoo — MSLA resin
   { name: "Elegoo Saturn 3 Ultra", technology: "resine", volume_x: 218.88, volume_y: 122.88, volume_z: 260, slicer: "Chitubox / Lychee" },
   { name: "Elegoo Saturn 4 Ultra", technology: "resine", volume_x: 218.88, volume_y: 122.88, volume_z: 220, slicer: "Chitubox / Voxeldance Tango" },
   // Prusa

@@ -3,10 +3,10 @@ import path from "node:path"
 import { getDb } from "~~/shared/db"
 
 /**
- * Retour du fichier découpé : dépôt dans le dossier surveillé (ou
- * glisser-déposer ici). Rattachement automatique au modèle grâce à
- * l'identifiant porté par le nom du fichier exporté (atelier-model<id>-…).
- * Temps et matière sont lus dans l'en-tête quand le slicer les donne.
+ * Sliced file coming back: drop into the watched folder (or
+ * drag-and-drop here). Automatic attachment to the model thanks to
+ * the id carried by the exported file name (atelier-model<id>-…).
+ * Time and material are read from the header when the slicer provides them.
  */
 export default defineEventHandler(async (event) => {
   const parts = await readMultipartFormData(event)
@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   const saved: Array<{ id: number; modelId: number | null; timeMin: number | null }> = []
   for (const part of parts) {
     if (!part.filename || !part.data) continue
-    // Nom assaini : pas de traversée de répertoire.
+    // Sanitized name: no directory traversal.
     const safeName = path.basename(part.filename).replace(/[^\w.\- ]+/g, "_")
     const dest = path.join(decoupePath, `${Date.now()}-${safeName}`)
     writeFileSync(dest, part.data)
@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
     const modelId = modelMatch ? Number(modelMatch[1]) : null
     const modelOk = modelId && db.prepare("SELECT id FROM models WHERE id = ?").get(modelId)
 
-    // Lecture best-effort de l'en-tête G-code (temps, grammes).
+    // Best-effort read of the G-code header (time, grams).
     let timeMin: number | null = null
     let amount: number | null = null
     if (/\.gcode|\.bgcode$/i.test(safeName)) {

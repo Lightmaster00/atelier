@@ -12,11 +12,11 @@ services:
       ATELIER_DECOUPES_PATH: /data/library/decoupes
       ATELIER_APPDATA: /data/appdata
       ATELIER_MODEL_DEPTH: "4"
-      # Ollama optionnel (décommenter et ajuster) :
+      # Optional Ollama (uncomment and adjust):
       # ATELIER_OLLAMA_URL: http://192.168.40.x:11434
       # ATELIER_OLLAMA_MODEL: qwen2.5:3b
     volumes:
-      # Bibliothèque existante (Unraid) — l'appli n'y écrit que .meta3d.json.
+      # Existing library (Unraid) — the app only writes .meta3d.json there.
       - /mnt/user/medias/library/print:/data/library
       # Base SQLite, dictionnaire de licences, vignettes en cache.
       - /mnt/user/appdata/atelier:/data/appdata

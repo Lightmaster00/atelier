@@ -8,7 +8,7 @@ const printers = ref<PrinterRow[]>([])
 const showAdd = ref(false)
 const form = reactive({ name: "", technology: "fdm", volume_x: "", volume_y: "", volume_z: "", slicer: "" })
 
-// Catalogue de modèles : préremplit le formulaire à la sélection.
+// Model catalog: pre-fills the form on selection.
 interface CatalogEntry { name: string; technology: string; volume_x: number; volume_y: number; volume_z: number; slicer: string }
 const catalog = ref<CatalogEntry[]>([])
 const catalogChoice = ref("")

@@ -2,9 +2,9 @@ import path from "node:path"
 import { getDb } from "~~/shared/db"
 
 /**
- * Liste des modèles avec filtres : q (recherche), license, creator, type,
- * completeness. La recherche passe par FTS5 trigramme si ≥ 3 caractères
- * (français, anglais, japonais / CJK), sinon repli LIKE.
+ * Model list with filters: q (search), license, creator, type,
+ * completeness. Search goes through FTS5 trigram when ≥ 3 characters
+ * (French, English, Japanese / CJK), otherwise a LIKE fallback.
  */
 export default defineEventHandler((event) => {
   const query = getQuery(event)
@@ -44,7 +44,7 @@ export default defineEventHandler((event) => {
     )
     .all(...params, limit, offset) as Array<Record<string, unknown>>
 
-  // Vignette : chemin relatif à la racine de la bibliothèque, servi par /api/file.
+  // Thumbnail: path relative to the library root, served by /api/file.
   const root = process.env.ATELIER_LIBRARY_PATH ?? ""
   for (const row of rows) {
     let coverUrl: string | null = null

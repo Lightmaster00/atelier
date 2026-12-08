@@ -1,7 +1,7 @@
 name: Publier l'image Docker
 
-# Construit et publie l'image sur GHCR à chaque tag v* (et manuellement).
-# Nécessite rien de spécial : les permissions GITHUB_TOKEN suffisent.
+# Builds and publishes the image to GHCR on every v* tag (and manually).
+# Needs nothing special: GITHUB_TOKEN permissions are enough.
 
 on:
   push:
@@ -19,28 +19,28 @@ jobs:
       contents: read
       packages: write
     steps:
-      - name: Récupération du dépôt
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Connexion au registre GHCR
+      - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Métadonnées (tags)
+      - name: Metadata (tags)
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=semver,pattern={{version}}
-            # Le workflow ne se déclenche que sur tag v* (ou à la main) :
-            # latest suit toujours le dernier tag publié — le modèle Unraid s'y appuie.
+            # The workflow only runs on v* tags (or manually):
+            # latest always follows the last published tag — the Unraid template relies on it.
             type=raw,value=latest
 
-      - name: Construction et publication
+      - name: Build and push
         uses: docker/build-push-action@v6
         with:
           context: .

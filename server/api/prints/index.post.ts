@@ -1,8 +1,8 @@
 import { getDb } from "~~/shared/db"
 
 /**
- * Enregistre une impression (« J'ai imprimé ça ») : reprend l'estimation,
- * déduit le stock de la bobine/bouteille choisie.
+ * Records a print (“I printed this”): reuses the estimate,
+ * deducts stock from the chosen spool/bottle.
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody<{
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
       body.result ?? "reussi", body.cause ?? null, body.notes ?? null,
     )
 
-  // Déduction du stock (quantité consommée = estimation).
+  // Stock deduction (consumed amount = estimate).
   if (body.stock_item_id && body.est_amount) {
     db.prepare("UPDATE stock_items SET remaining = MAX(0, remaining - ?), opened_at = COALESCE(opened_at, date('now')) WHERE id = ?")
       .run(body.est_amount, body.stock_item_id)

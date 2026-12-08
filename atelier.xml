@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>atelier</Name>
-  <Repository>ghcr.io/Lightmaster00/atelier:latest</Repository>
+  <Repository>ghcr.io/lightmaster00/atelier:latest</Repository>
   <Registry>https://ghcr.io</Registry>
   <Project>https://github.com/Lightmaster00/atelier</Project>
   <Network>bridge</Network>
@@ -9,7 +9,7 @@
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/Lightmaster00/atelier/issues</Support>
-  <Overview>Atelier — bibliothèque 3D auto-hébergée : fiches par modèle, métadonnées automatiques (licence, personnage, créateur, complétude), recherche multilingue, imprimantes et matières. Un seul conteneur : interface web + API + robot de métadonnées.</Overview>
+  <Overview>Atelier — self-hosted 3D model library: per-model pages, automatic metadata (license, character, creator, completeness), multilingual search, printers and materials. A single container: web UI + API + metadata robot.</Overview>
   <Category>HomeAutomation: Other</Category>
   <WebUI>http://[IP]:[PORT:3000]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/Lightmaster00/atelier/main/atelier.xml</TemplateURL>
@@ -18,19 +18,19 @@
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>
-  <DonateText>Dons : GitHub Sponsors, Ko-fi</DonateText>
+  <DonateText>Support: GitHub Sponsors, Ko-fi</DonateText>
   <DonateLink>https://github.com/sponsors/Lightmaster00</DonateLink>
   <Requires/>
-  <Config Name="Web UI" Target="3000" Default="3000" Mode="tcp" Description="Port de l'interface web et de l'API" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
-  <Config Name="Bibliothèque (parts)" Target="/data/library/parts" Default="/mnt/user/medias/library/print/parts" Mode="rw" Description="Dossiers de modèles, rangés en Catégorie / Créateur / Collection / Modèle. L'appli n'y écrit que les .meta3d.json et les rangements validés." Type="Path" Display="always" Required="true" Mask="false"></Config>
-  <Config Name="Dossier d'arrivée" Target="/data/library/arrivee" Default="/mnt/user/medias/library/print/arrivee" Mode="rw" Description="Déposez-y un .zip ou un dossier : le robot extrait, classe et range (ou propose dans la file « À ranger »)." Type="Path" Display="always" Required="false" Mask="false"></Config>
-  <Config Name="Fichiers découpés" Target="/data/library/decoupes" Default="/mnt/user/medias/library/print/decoupes" Mode="rw" Description="Dossier surveillé pour les G-code / .ctb qui reviennent du slicer." Type="Path" Display="always" Required="false" Mask="false"></Config>
-  <Config Name="Appdata" Target="/data/appdata" Default="/mnt/user/appdata/atelier" Mode="rw" Description="Base SQLite, dictionnaire de licences, cache des vignettes." Type="Path" Display="always" Required="true" Mask="false"></Config>
-  <Config Name="Profondeur dossier modèle" Target="ATELIER_MODEL_DEPTH" Default="4" Mode="" Description="Nombre de segments d'un dossier de modèle depuis la racine (Catégorie/Créateur/Collection/Modèle = 4)." Type="Variable" Display="advanced" Required="false" Mask="false">4</Config>
-  <Config Name="Intervalle arrivée (s)" Target="ATELIER_ARRIVEE_INTERVAL" Default="60" Mode="" Description="Fréquence de surveillance du dossier d'arrivée, en secondes." Type="Variable" Display="advanced" Required="false" Mask="false">60</Config>
-  <Config Name="Ollama (optionnel)" Target="ATELIER_OLLAMA_URL" Default="" Mode="" Description="Adresse d'un serveur Ollama pour la suggestion de licence en dernier recours. Laisser vide pour désactiver." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
-  <Config Name="Modèle Ollama" Target="ATELIER_OLLAMA_MODEL" Default="qwen2.5:3b" Mode="" Description="Modèle utilisé par Ollama (viser petit sur matériel modeste)." Type="Variable" Display="advanced" Required="false" Mask="false">qwen2.5:3b</Config>
-  <Config Name="Seuil IA" Target="ATELIER_AI_THRESHOLD" Default="0.7" Mode="" Description="Sous ce score de confiance, la suggestion part dans la file « À vérifier »." Type="Variable" Display="advanced" Required="false" Mask="false">0.7</Config>
-  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Identifiant utilisateur Unraid (users)." Type="Variable" Display="always" Required="false" Mask="false">99</Config>
-  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Groupe utilisateur Unraid (users)." Type="Variable" Display="always" Required="false" Mask="false">100</Config>
+  <Config Name="Web UI" Target="3000" Default="3000" Mode="tcp" Description="Port for the web UI and API" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
+  <Config Name="Library (parts)" Target="/data/library/parts" Default="/mnt/user/3dprint/parts" Mode="rw" Description="Model folders, arranged as Category / Creator / Collection / Model. The app only writes .meta3d.json files and validated tidying here." Type="Path" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Arrival folder" Target="/data/library/arrivee" Default="/mnt/user/3dprint/arrivee" Mode="rw" Description="Drop a .zip or a folder here: the robot extracts, classifies and files it (or proposes it in the “To tidy” queue)." Type="Path" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Sliced files" Target="/data/library/decoupes" Default="/mnt/user/3dprint/decoupes" Mode="rw" Description="Watched folder for G-code / .ctb files coming back from the slicer." Type="Path" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Appdata" Target="/data/appdata" Default="/mnt/user/appdata/atelier" Mode="rw" Description="SQLite database, license dictionary, thumbnail cache." Type="Path" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Model folder depth" Target="ATELIER_MODEL_DEPTH" Default="4" Mode="" Description="Number of segments of a model folder from the root (Category/Creator/Collection/Model = 4)." Type="Variable" Display="advanced" Required="false" Mask="false">4</Config>
+  <Config Name="Arrival interval (s)" Target="ATELIER_ARRIVEE_INTERVAL" Default="60" Mode="" Description="How often the arrival folder is watched, in seconds." Type="Variable" Display="advanced" Required="false" Mask="false">60</Config>
+  <Config Name="Ollama (optional)" Target="ATELIER_OLLAMA_URL" Default="" Mode="" Description="Address of an Ollama server for license suggestions as a last resort. Leave empty to disable." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Ollama model" Target="ATELIER_OLLAMA_MODEL" Default="qwen2.5:3b" Mode="" Description="Model used by Ollama (aim small on modest hardware)." Type="Variable" Display="advanced" Required="false" Mask="false">qwen2.5:3b</Config>
+  <Config Name="AI threshold" Target="ATELIER_AI_THRESHOLD" Default="0.7" Mode="" Description="Below this confidence score, the suggestion goes to the “To verify” queue." Type="Variable" Display="advanced" Required="false" Mask="false">0.7</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Unraid user id (users)." Type="Variable" Display="always" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Unraid group id (users)." Type="Variable" Display="always" Required="false" Mask="false">100</Config>
 </Container>

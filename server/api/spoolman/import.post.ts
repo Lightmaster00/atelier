@@ -2,8 +2,8 @@ import { getDb } from "~~/shared/db"
 
 /**
  * Import Spoolman (V1) : on colle l'adresse de l'instance, l'appli lit son
- * API et importe fabricants, produits et bobines. Réimport sans doublon :
- * l'identifiant Spoolman est gardé sur chaque bobine et chaque produit.
+ * API and imports manufacturers, products and spools. Re-import without duplicates:
+ * the Spoolman id is kept on every spool and every product.
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ url: string }>(event)
@@ -15,17 +15,17 @@ export default defineEventHandler(async (event) => {
   let spools: Array<Record<string, any>>
   try {
     const [fRes, sRes] = await Promise.all([fetch(`${base}/api/v1/filaments`), fetch(`${base}/api/v1/spools`)])
-    if (!fRes.ok || !sRes.ok) throw new Error(`Spoolman répond ${fRes.status}/${sRes.status}`)
+    if (!fRes.ok || !sRes.ok) throw new Error(`Spoolman replied ${fRes.status}/${sRes.status}`)
     filaments = (await fRes.json()) as Array<Record<string, any>>
     spools = (await sRes.json()) as Array<Record<string, any>>
   } catch (err) {
     throw createError({ statusCode: 502, statusMessage: `Instance Spoolman injoignable : ${(err as Error).message}` })
   }
 
-  // Colonne de corrélation côté produits (créée une fois).
+  // Correlation column on the products side (created once).
   try {
     db.exec("ALTER TABLE products ADD COLUMN spoolman_filament_id TEXT")
-  } catch { /* déjà là */ }
+  } catch { /* already there */ }
 
   let productsCreated = 0
   const productByFilamentId = new Map<number, number>()

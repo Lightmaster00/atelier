@@ -1,12 +1,12 @@
 #!/bin/bash
-# Démarre l'API/interface (Nitro) et le robot dans le même conteneur.
+# Starts the API/UI (Nitro) and the robot in the same container.
 set -e
 
 node .output/server/index.mjs &
 nitro_pid=$!
 
-# Le robot tourne en TypeScript via tsx (dépendance runtime).
-# TODO : précompiler le robot au build pour retirer tsx de l'image finale.
+# The robot runs as TypeScript through tsx (runtime dependency).
+# TODO: precompile the robot at build time to drop tsx from the final image.
 ./node_modules/.bin/tsx robot/index.ts &
 robot_pid=$!
 

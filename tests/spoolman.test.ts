@@ -2,7 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { parseSpoolmanCsv, parseSpoolmanJson, parseSpoolmanFile } from "../shared/spoolman"
 
-test("parseSpoolmanCsv : en-têtes français, séparateur ;", () => {
+test("parseSpoolmanCsv: French headers, ; separator", () => {
   const csv = "fabricant;matiere;couleur;restant;prix;emplacement\nPolymaker;PLA;Bleu;850;22.5;etagere1"
   const rows = parseSpoolmanCsv(csv)
   assert.equal(rows.length, 1)
@@ -17,7 +17,7 @@ test("parseSpoolmanCsv : en-têtes français, séparateur ;", () => {
   })
 })
 
-test("parseSpoolmanCsv : en-têtes anglais, séparateur ,", () => {
+test("parseSpoolmanCsv: English headers, , separator", () => {
   const csv = "brand,material,color,remaining\nElegoo,PETG,Black,900"
   const rows = parseSpoolmanCsv(csv)
   assert.equal(rows.length, 1)
@@ -26,18 +26,18 @@ test("parseSpoolmanCsv : en-têtes anglais, séparateur ,", () => {
   assert.equal(rows[0].remaining, 900)
 })
 
-test("parseSpoolmanCsv : virgule décimale", () => {
+test("parseSpoolmanCsv: decimal comma", () => {
   const csv = "matiere;restant\nPLA;850,5"
   const rows = parseSpoolmanCsv(csv)
   assert.equal(rows[0].remaining, 850.5)
 })
 
-test("parseSpoolmanCsv : en-têtes insuffisants → vide", () => {
+test("parseSpoolmanCsv: insufficient headers → empty", () => {
   assert.deepEqual(parseSpoolmanCsv("a;b\nc;d"), [])
   assert.deepEqual(parseSpoolmanCsv(""), [])
 })
 
-test("parseSpoolmanJson : format Spoolman imbriqué", () => {
+test("parseSpoolmanJson: nested Spoolman format", () => {
   const json = JSON.stringify([
     { id: 42, filament: { name: "PETG", color: "Noir", external_spool: { name: "Elegoo" } }, remaining_weight: 900, location: "box" },
   ])
@@ -60,16 +60,16 @@ test("parseSpoolmanJson : format plat + {spools:[…]}", () => {
   assert.equal(rows[0].material, "ABS")
 })
 
-test("parseSpoolmanJson : bobine sans restant ignorée", () => {
+test("parseSpoolmanJson: spool without remaining ignored", () => {
   const rows = parseSpoolmanJson(JSON.stringify([{ id: 1, filament: { name: "PLA" } }]))
   assert.equal(rows.length, 0)
 })
 
-test("parseSpoolmanFile : détection du format", () => {
-  // JSON détecté par le contenu
+test("parseSpoolmanFile: format detection", () => {
+  // JSON detected by content
   const json = parseSpoolmanFile('[{"material":"PLA","remaining":10}]')
   assert.equal(json[0].material, "PLA")
-  // CSV détecté par le nom de fichier
+  // CSV detected by file name
   const csv = parseSpoolmanFile("matiere;restant\nPLA;10", "export.csv")
   assert.equal(csv[0].remaining, 10)
 })

@@ -4,7 +4,7 @@ import { getDb } from "~~/shared/db"
 
 /**
  * Authentification : mots de passe (scrypt), sessions par cookie et
- * jetons d'accès par appareil (Bearer). Aucun dépendance externe.
+ * per-device access tokens (Bearer). No external dependency.
  */
 
 export interface AuthUser {
@@ -31,7 +31,7 @@ function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex")
 }
 
-/** Crée une session (30 jours) et renvoie le jeton en clair. */
+/** Creates a session (30 days) and returns the token in clear text. */
 export function createSession(userId: number): string {
   const token = randomBytes(32).toString("hex")
   const db = getDb()
@@ -44,14 +44,14 @@ export function deleteSession(token: string) {
   getDb().prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token))
 }
 
-/** Jeton d'appareil (API tierce, appli mobile future) — renvoyé en clair une seule fois. */
+/** Device token (third-party API, future mobile app) — returned in clear text once. */
 export function createApiToken(userId: number, name: string): string {
   const token = `atelier_${randomBytes(24).toString("hex")}`
   getDb().prepare("INSERT INTO api_tokens (user_id, name, token_hash) VALUES (?, ?, ?)").run(userId, name, sha256(token))
   return token
 }
 
-/** Identifie la requête : cookie de session ou Bearer. Renvoie null si non authentifiée. */
+/** Authenticates the request: session cookie or Bearer. Returns null when unauthenticated. */
 export function getUser(event: H3Event): AuthUser | null {
   const db = getDb()
 
@@ -82,7 +82,7 @@ export function getUser(event: H3Event): AuthUser | null {
   return apiToken ?? null
 }
 
-/** Premier lancement : aucun compte → l'installation guidée crée l'administrateur. */
+/** First launch: no account yet → guided setup creates the administrator. */
 export function isSetupDone(): boolean {
   const row = getDb().prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }
   return row.n > 0

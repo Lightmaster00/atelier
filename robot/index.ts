@@ -3,31 +3,31 @@ import { scanLibrary } from "./inventory"
 import { scanArrivee } from "./arrivee"
 
 /**
- * Point d'entrée du robot : un passage complet au démarrage, puis un
+ * Robot entry point: a full pass at startup, then one
  * passage complet chaque nuit (le mtime des dossiers ne suffit pas pour
- * l'incrémental — voir conception) + surveillance du dossier d'arrivée.
+ * incremental pass — see design doc) + arrival-folder watching.
  * `--once` pour un test unique.
  */
 
 async function runScan() {
   const stats = await scanLibrary()
   console.log(
-    `[robot] inventaire terminé : ${stats.models} modèles, ${stats.files} fichiers en ${(stats.durationMs / 1000).toFixed(1)} s`,
+    `[robot] inventory done: ${stats.models} models, ${stats.files} files in ${(stats.durationMs / 1000).toFixed(1)} s`,
   )
 }
 
 function runArrivee() {
   try {
     const n = scanArrivee()
-    if (n > 0) console.log(`[robot] arrivée : ${n} entrée(s) traitée(s)`)
+    if (n > 0) console.log(`[robot] arrival: ${n} entr(y/ies) processed`)
   } catch (err) {
-    console.error("[robot] arrivée :", err)
+    console.error("[robot] arrival:", err)
   }
 }
 
 async function main() {
   if (!assertConfig()) process.exit(1)
-  console.log(`[robot] bibliothèque : ${config.libraryPath} (profondeur modèle = ${config.modelDepth})`)
+  console.log(`[robot] library: ${config.libraryPath} (model depth = ${config.modelDepth})`)
 
   await runScan()
   runArrivee()
@@ -39,11 +39,11 @@ async function main() {
   // Passage complet chaque nuit.
   const DAY = 24 * 60 * 60 * 1000
   setInterval(() => {
-    runScan().catch((err) => console.error("[robot] échec du scan :", err))
+    runScan().catch((err) => console.error("[robot] scan failed:", err))
     runArrivee()
   }, DAY)
 
-  // Dossier d'arrivée surveillé.
+  // Watched arrival folder.
   if (config.arriveePath) {
     const interval = Number(process.env.ATELIER_ARRIVEE_INTERVAL ?? 60) * 1000
     setInterval(runArrivee, interval)

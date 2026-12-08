@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Installation guidée au premier lancement : bibliothèque, première imprimante,
-// import Spoolman facultatif. Le compte administrateur est créé à la connexion.
+// Guided setup on first launch: library, first printer,
+// optional Spoolman import. The admin account is created at sign-in.
 const { t } = useI18n()
 
 const status = ref<{ library_configured: boolean; models_count: number; printers_count: number; last_scan: string | null } | null>(null)

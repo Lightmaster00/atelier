@@ -1,20 +1,20 @@
 /**
- * L'API refuse toute connexion distante non chiffrée (exigence de la
- * conception) : le réseau local — localhost, IP privées, VPN type Tailscale
- * ou WireGuard — passe en HTTP ; au-delà, il faut HTTPS. Pour exposer le
- * service hors du réseau local : reverse proxy en HTTPS (Nginx Proxy Manager,
- * Traefik, Caddy) ou VPN — voir la documentation d'installation.
+ * The API refuses any unencrypted remote connection (design requirement):
+ * the local network — localhost, private IPs, Tailscale/WireGuard-style VPNs —
+ * may use HTTP; beyond that, HTTPS is required. To expose the service outside
+ * the local network: HTTPS reverse proxy (Nginx Proxy Manager, Traefik, Caddy)
+ * or a VPN — see the installation docs.
  */
 
-// IPv4 privées + loopback (+ forme IPv6 mappée ::ffff:)
+// Private IPv4 + loopback (+ mapped IPv6 form ::ffff:)
 const PRIVATE_V4 = /^(::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/
-// CGNAT 100.64.0.0/10 : plage Tailscale, chiffrée par WireGuard sous-jacent
+// CGNAT 100.64.0.0/10: Tailscale range, encrypted by the underlying WireGuard
 const CGNAT_V4 = /^(::ffff:)?100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
 
 export default defineEventHandler((event) => {
   const req = event.node.req
 
-  // HTTPS direct, ou terminé par un reverse proxy qui le déclare.
+  // Direct HTTPS, or terminated by a reverse proxy that declares it.
   if (req.socket?.encrypted || req.headers["x-forwarded-proto"] === "https") return
 
   const remote = req.socket?.remoteAddress ?? ""
@@ -29,6 +29,6 @@ export default defineEventHandler((event) => {
   throw createError({
     statusCode: 403,
     statusMessage:
-      "connexion distante non chiffrée refusée — exposez le service en HTTPS (reverse proxy) ou via VPN (Tailscale, WireGuard)",
+      "unencrypted remote connection refused — expose the service over HTTPS (reverse proxy) or via VPN (Tailscale, WireGuard)",
   })
 })

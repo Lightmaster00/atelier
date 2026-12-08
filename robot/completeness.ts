@@ -2,12 +2,12 @@ import { readdirSync } from "node:fs"
 import path from "node:path"
 
 /**
- * Complétude :
- *  - « Complet » / « Incomplet (x/y) » quand une liste de référence existe (Info.nfo) ;
- *  - « Probablement incomplet » si série numérotée avec trou ou paire G/D bancale ;
- *  - « Archive à extraire » si seulement des .zip/.rar/.7z ;
- *  - « Vide » sans fichier 3D ; sinon « Non vérifié ».
- * Le statut manuel prime toujours (géré ailleurs).
+ * Completeness:
+ *  - “Complete” / “Incomplete (x/y)” when a reference list exists (Info.nfo);
+ *  - “Probably incomplete” for numbered series with a gap or unbalanced L/R pairs;
+ *  - “Archive to extract” when only .zip/.rar/.7z are present;
+ *  - “Empty” without any 3D file; otherwise “Unverified”.
+ * The manual status always wins (handled elsewhere).
  */
 
 const MESH_EXTS = new Set([".stl", ".obj", ".3mf", ".ply", ".amf", ".off", ".glb", ".gltf"])
@@ -15,10 +15,10 @@ const ARCHIVE_EXTS = new Set([".zip", ".rar", ".7z"])
 
 export interface CompletenessInput {
   files: Array<{ rel: string; ext: string }>
-  referenceParts?: number // nombre de pièces listées dans Info.nfo, si disponible
+  referenceParts?: number // number of parts listed in Info.nfo, when available
 }
 
-/** Parse la liste de pièces d'un Info.nfo (<Part> ou <Parts><Part .../>). */
+/** Parses the part list of an Info.nfo (<Part> or <Parts><Part .../>). */
 export function countReferenceParts(nfoText: string): number | undefined {
   const parts = nfoText.match(/<Part[\s>]/gi)
   return parts && parts.length > 0 ? parts.length : undefined
@@ -37,7 +37,7 @@ export function detectCompleteness(input: CompletenessInput): string {
     return have >= want ? "complet" : `incomplet ${have}/${want}`
   }
 
-  // Série numérotée avec trou ? part_1..part_n, arm1, step2...
+  // Numbered series with a gap? part_1..part_n, arm1, step2...
   const numbersByPrefix = new Map<string, Set<number>>()
   for (const f of meshFiles) {
     const base = path.basename(f.rel, f.ext).toLowerCase()
@@ -66,7 +66,7 @@ export function detectCompleteness(input: CompletenessInput): string {
   return "non vérifié"
 }
 
-/** Liste les fichiers d'un dossier (pour réutilisation). */
+/** Lists the files of a folder (for reuse). */
 export function listAllFiles(dir: string): Array<{ rel: string; ext: string }> {
   const out: Array<{ rel: string; ext: string }> = []
   let entries
