@@ -13,9 +13,9 @@ let db: Database.Database | null = null
 
 export function getDb(): Database.Database {
   if (!db) {
-    const appdata = process.env.LIBRARY3D_APPDATA ?? "./appdata"
+    const appdata = process.env.ATELIER_APPDATA ?? "./appdata"
     mkdirSync(appdata, { recursive: true })
-    db = new Database(path.join(appdata, "library3d.sqlite"))
+    db = new Database(path.join(appdata, "atelier.sqlite"))
     db.pragma("journal_mode = WAL")
     migrate(db)
   }

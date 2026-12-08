@@ -340,7 +340,7 @@ Ces choix sont des propositions de Claude, pas des décisions de Light. Chacun p
 
 - [ ] Découpage V1a / V1b proposé (trouver et comprendre, puis imprimer) : validé ?
 - [ ] Ordre des versions : bibliothèque en V1 et parc en V2, ou parc dès la V1.
-- [ ] Nom de l'application.
+- [x] Nom de l'application : **Atelier** (décidé le 8 décembre 2026).
 - [ ] Que deviennent GyroidVault, Printstash et Printventory une fois l'appli en service ?
 - [x] Matériel du NAS : répondu — voir Contraintes (scan OK, Orca CLI OK, GTX 980 marginal pour Ollama).
 - [ ] Quel modèle Ollama tourne déjà chez toi ? Le seuil « À vérifier » se cale sur un échantillon réel ; avec la GTX 980, viser petit (3–4 B) ou CPU.

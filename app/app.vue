@@ -13,8 +13,8 @@ onMounted(async () => {
 
 <template>
   <main style="font-family: system-ui, sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1rem">
-    <h1>Bibliothèque 3D</h1>
-    <p>Squelette du projet — nom de travail <code>library3d</code>.</p>
+    <h1>Atelier</h1>
+    <p>Squelette du projet — bibliothèque 3D auto-hébergée.</p>
     <p v-if="health">
       API : <strong>{{ health.name }}</strong> v{{ health.version }} — opérationnelle ✅
     </p>

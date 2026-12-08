@@ -1,8 +1,10 @@
-# Bibliothèque 3D *(nom de travail : `library3d`)*
+# Atelier
 
-Appli web auto-hébergée pour gérer une bibliothèque de modèles 3D : fiches par modèle, métadonnées automatiques (licence, personnage, créateur, complétude), recherche multilingue, imprimantes et matières. Conception complète dans [Library 3d.md](./Library%203d.md).
+Appli web auto-hébergée (**Atelier**) pour gérer une bibliothèque de modèles 3D : fiches par modèle, métadonnées automatiques (licence, personnage, créateur, complétude), recherche multilingue, imprimantes et matières. Conception complète dans [Library 3d.md](./Library%203d.md).
 
 > **État : squelette V1a.** Robot d'inventaire fonctionnel + API minimale. L'interface arrive ensuite.
+>
+> Le nom `atelier` est déjà pris sur npm et comme org GitHub ; le projet sera publié sous un compte personnel (ex. `votre-compte/atelier`).
 
 ## Structure
 

@@ -1,18 +1,18 @@
 services:
-  library3d:
+  atelier:
     build: .
-    container_name: library3d
+    container_name: atelier
     restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
       NITRO_HOST: 0.0.0.0
-      LIBRARY3D_LIBRARY_PATH: /data/library/parts
-      LIBRARY3D_ARRIVEE_PATH: /data/library/arrivee
-      LIBRARY3D_APPDATA: /data/appdata
-      LIBRARY3D_MODEL_DEPTH: "4"
+      ATELIER_LIBRARY_PATH: /data/library/parts
+      ATELIER_ARRIVEE_PATH: /data/library/arrivee
+      ATELIER_APPDATA: /data/appdata
+      ATELIER_MODEL_DEPTH: "4"
     volumes:
       # Bibliothèque existante (Unraid) — l'appli n'y écrit que .meta3d.json.
       - /mnt/user/medias/library/print:/data/library
       # Base SQLite, dictionnaire de licences, vignettes en cache.
-      - /mnt/user/appdata/library3d:/data/appdata
+      - /mnt/user/appdata/atelier:/data/appdata
