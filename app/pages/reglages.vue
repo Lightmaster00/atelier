@@ -78,6 +78,23 @@ async function runScan() {
   }
 }
 
+async function importSpoolmanFile(e: Event) {
+  const t = e.target as HTMLInputElement
+  const f = t.files?.[0]
+  if (!f) return
+  spoolmanMessage.value = "Import en cours…"
+  try {
+    const fd = new FormData()
+    fd.append("file", f, f.name)
+    const res = await $fetch<{ imported: number; updated: number; productsCreated: number }>("/api/spoolman/import-file", { method: "POST", body: fd })
+    spoolmanMessage.value = `${res.imported} bobines importées, ${res.updated} mises à jour, ${res.productsCreated} produits créés`
+  } catch (err: any) {
+    spoolmanMessage.value = `Échec : ${err.statusMessage ?? err.message}`
+  } finally {
+    t.value = ""
+  }
+}
+
 async function importSpoolman() {
   if (!spoolmanUrl.value) return
   spoolmanMessage.value = "Import en cours…"
@@ -117,6 +134,10 @@ async function importSpoolman() {
       <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
         <input v-model="spoolmanUrl" placeholder="http://nas:8000" style="flex: 1; min-width: 220px" />
         <button @click="importSpoolman">Importer</button>
+      </div>
+      <div style="margin-top: 0.6rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap">
+        <span class="small muted">…ou déposer un export CSV / JSON :</span>
+        <input type="file" accept=".csv,.json,text/csv,application/json" @change="importSpoolmanFile($event)" />
       </div>
       <span v-if="spoolmanMessage" class="small">{{ spoolmanMessage }}</span>
     </div>

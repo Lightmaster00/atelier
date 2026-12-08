@@ -25,6 +25,7 @@ const estimating = ref(false)
 
 // Statut manuel + historique
 const printForm = reactive({ result: "reussi", notes: "" })
+const photoFile = ref<File | null>(null)
 
 // Visionneuse 3D : fichier sélectionné pour aperçu
 const viewerFile = ref<FileRow | null>(null)
@@ -123,7 +124,7 @@ async function exportFiles() {
 }
 
 async function recordPrint() {
-  await $fetch("/api/prints", {
+  const res = await $fetch<{ ok: boolean; id: number }>("/api/prints", {
     method: "POST",
     body: {
       model_id: id, printer_id: printerId.value, preset_id: presetId.value, stock_item_id: stockItemId.value,
@@ -132,7 +133,13 @@ async function recordPrint() {
       result: printForm.result, notes: printForm.notes || null,
     },
   })
+  if (photoFile.value) {
+    const fd = new FormData()
+    fd.append("photo", photoFile.value, photoFile.value.name)
+    await $fetch(`/api/prints/${res.id}/photo`, { method: "POST", body: fd }).catch(() => {})
+  }
   printForm.notes = ""
+  photoFile.value = null
   await load()
 }
 
@@ -255,6 +262,10 @@ async function recordPrint() {
               <option value="a_refaire">à refaire</option>
             </select>
             <input v-model="printForm.notes" placeholder="Notes (réglages, cause…)" style="flex: 1; min-width: 200px" />
+            <label class="small muted" style="display: flex; align-items: center; gap: 0.4rem">
+              Photo
+              <input type="file" accept="image/*" @change="photoFile = ($event.target as HTMLInputElement).files?.[0] ?? null" />
+            </label>
             <button @click="recordPrint">Enregistrer</button>
           </div>
         </div>

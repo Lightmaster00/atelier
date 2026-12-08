@@ -1,5 +1,5 @@
 <script setup lang="ts">
-interface PrintRow { id: number; model_name: string | null; printer_name: string | null; technology: string | null; result: string; cause: string | null; notes: string | null; est_amount: number | null; cost: number | null; created_at: string; material: string | null; color_name: string | null }
+interface PrintRow { id: number; model_name: string | null; printer_name: string | null; technology: string | null; result: string; cause: string | null; notes: string | null; est_amount: number | null; cost: number | null; created_at: string; material: string | null; color_name: string | null; photo_path: string | null }
 
 const prints = ref<PrintRow[]>([])
 const resultFilter = ref("")
@@ -14,6 +14,31 @@ async function load() {
 }
 onMounted(load)
 watch(resultFilter, load)
+
+// Photo par impression
+const photoInput = ref<HTMLInputElement | null>(null)
+const photoTarget = ref<number | null>(null)
+
+function pickPhoto(id: number) {
+  photoTarget.value = id
+  photoInput.value?.click()
+}
+
+async function onPhotoChosen(e: Event) {
+  const t = e.target as HTMLInputElement
+  const f = t.files?.[0]
+  if (!f || !photoTarget.value) return
+  const fd = new FormData()
+  fd.append("photo", f, f.name)
+  try {
+    await $fetch(`/api/prints/${photoTarget.value}/photo`, { method: "POST", body: fd })
+    await load()
+  } catch (err: any) {
+    uploadMessage.value = `Photo : ${err.statusMessage ?? err.message}`
+  } finally {
+    t.value = ""
+  }
+}
 
 async function uploadGcode(files: FileList | null) {
   if (!files?.length) return
@@ -56,10 +81,17 @@ async function uploadGcode(files: FileList | null) {
         <option value="a_refaire">à refaire</option>
       </select>
 
+      <input ref="photoInput" type="file" accept="image/*" style="display: none" @change="onPhotoChosen" />
       <table v-if="prints.length">
-        <thead><tr><th>Date</th><th>Modèle</th><th>Imprimante</th><th>Matière</th><th>Résultat</th><th>Notes</th></tr></thead>
+        <thead><tr><th>Photo</th><th>Date</th><th>Modèle</th><th>Imprimante</th><th>Matière</th><th>Résultat</th><th>Notes</th></tr></thead>
         <tbody>
           <tr v-for="p in prints" :key="p.id">
+            <td style="white-space: nowrap">
+              <a v-if="p.photo_path" :href="`/api/prints/${p.id}/photo`" target="_blank" rel="noopener">
+                <img :src="`/api/prints/${p.id}/photo`" alt="photo" style="height: 42px; border-radius: 6px" loading="lazy" />
+              </a>
+              <button v-else class="small" @click="pickPhoto(p.id)">📷</button>
+            </td>
             <td>{{ p.created_at.slice(0, 16) }}</td>
             <td><NuxtLink v-if="p.model_name" :to="`/models/${p.id}`">{{ p.model_name }}</NuxtLink><span v-else class="muted">—</span></td>
             <td>{{ p.printer_name ?? "—" }}</td>
