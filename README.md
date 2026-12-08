@@ -55,6 +55,10 @@ Au premier lancement, la page de connexion propose de **créer le compte adminis
 - Modèle Unraid (Community Apps) : [atelier.xml](./atelier.xml) — remplacer `VOTRE-COMPTE` par le compte GitHub de publication.
 - Image Docker publique à publier sur GHCR une fois le compte choisi ; `docker-compose.yml` fourni en alternative.
 
+## Sécurité réseau
+
+L'API refuse toute connexion distante non chiffrée : le réseau local (localhost, IP privées, VPN Tailscale/WireGuard) passe en HTTP ; au-delà, il faut HTTPS. Pour exposer le service hors du réseau local, utilisez un reverse proxy en HTTPS (Nginx Proxy Manager, Traefik, Caddy) ou un VPN — jamais d'exposition Internet directe en clair.
+
 ## Principes fermes (rappel)
 
 - L'appli ne supprime jamais un fichier de la bibliothèque ; aucun hachage dans `parts`.
