@@ -2,21 +2,30 @@
 
 Appli web auto-hébergée (**Atelier**) pour gérer une bibliothèque de modèles 3D : fiches par modèle, métadonnées automatiques (licence, personnage, créateur, complétude), recherche multilingue, imprimantes et matières. Conception complète dans [Library 3d.md](./Library%203d.md).
 
-> **État : squelette V1a.** Robot d'inventaire fonctionnel + API minimale. L'interface arrive ensuite.
+> **État : V1a + V1b complètes en socle.** Robot (inventaire, types, variantes, complétude, dossier d'arrivée), API REST (~20 endpoints), interface 7 pages (bibliothèque, fiche, matériaux, imprimantes, historique, files, réglages). Restent : visionneuse 3D, QR bobines, comptes utilisateurs, i18n EN.
 >
 > Le nom `atelier` est déjà pris sur npm et comme org GitHub ; le projet sera publié sous un compte personnel (ex. `votre-compte/atelier`).
 
 ## Structure
 
 ```
-app/                  Interface Nuxt (Vue 3) — placeholder pour l'instant
-server/api/           API REST (health, models…)
-shared/db.ts          SQLite (better-sqlite3) + FTS5 trigramme — partagée entre l'API et le robot
+app/pages/            Interface Nuxt : index (bibliothèque), models/[id] (fiche),
+                      materiaux, imprimantes, historique, files (queues), reglages
+server/api/           API REST : models, facets, scan, queue/tidy, printers,
+                      presets, materials, prints, estimate, export, file,
+                      decoupes/upload, settings, spoolman/import
+shared/
+  db.ts               SQLite (better-sqlite3) + FTS5 trigramme — API et robot
+  geometry.ts         STL → boîte englobante, volume, « ça rentre », échelle max
 robot/
-  index.ts            Point d'entrée : scan au démarrage puis chaque nuit
-  inventory.ts        Inventaire des dossiers de modèle (profondeur configurable)
-  licenses.ts         Dictionnaire de licences construit par le robot
-  meta.ts             Lecture/écriture des .meta3d.json (source de vérité, verrous)
+  index.ts            Scan au démarrage puis chaque nuit + surveillance arrivée
+  inventory.ts        Inventaire : fichiers, variantes, type, complétude, géométrie
+  licenses.ts         Dictionnaire de licences auto-construit (Info.nfo, parenthèses)
+  types.ts            Classification (Miniature JDR, Buste, Chibi, Déco…)
+  variants.ts         Variantes reconnues (Supported, SFW, échelles 1/4–1/24…)
+  completeness.ts     Complet / Incomplet x/y / trous numérotés / paires G-D
+  arrivee.ts          Dossier d'arrivée : extraction zip, rangement auto ou file
+  meta.ts             .meta3d.json — source de vérité, verrous manuels
 Dockerfile            Un conteneur : Nitro + robot
 docker-compose.yml    Montage Unraid (parts, arrivee, appdata)
 ```

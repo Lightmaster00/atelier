@@ -10,6 +10,7 @@
     "robot": "tsx robot/index.ts"
   },
   "dependencies": {
+    "adm-zip": "^0.6.1",
     "better-sqlite3": "^12.2.0",
     "nuxt": "^4.7.1",
     "tsx": "^4.20.0",

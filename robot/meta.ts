@@ -38,6 +38,22 @@ export function readMeta(modelDir: string): Meta3d | null {
   return null
 }
 
+/**
+ * Écrit un patch en verrouillant chaque champ fourni : la valeur devient
+ * la source de vérité et le robot ne l'écrasera plus jamais.
+ */
+export function writeMetaLocked(modelDir: string, patch: Record<string, string>): Meta3d {
+  const current = readMeta(modelDir) ?? { version: 1 as const, locks: {} }
+  const merged: Meta3d = { ...current, locks: { ...(current.locks ?? {}) } }
+  for (const [key, value] of Object.entries(patch)) {
+    if (!value) continue
+    ;(merged as Record<string, unknown>)[key] = value
+    merged.locks[key] = true
+  }
+  writeFileSync(metaPath(modelDir), JSON.stringify(merged, null, 2) + "\n", "utf8")
+  return merged
+}
+
 /** Fusionne un patch sans jamais toucher aux champs verrouillés. */
 export function writeMeta(modelDir: string, patch: Partial<Meta3d>): Meta3d {
   const current = readMeta(modelDir) ?? { version: 1 as const, locks: {} }

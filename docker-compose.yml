@@ -9,6 +9,7 @@ services:
       NITRO_HOST: 0.0.0.0
       ATELIER_LIBRARY_PATH: /data/library/parts
       ATELIER_ARRIVEE_PATH: /data/library/arrivee
+      ATELIER_DECOUPES_PATH: /data/library/decoupes
       ATELIER_APPDATA: /data/appdata
       ATELIER_MODEL_DEPTH: "4"
     volumes:

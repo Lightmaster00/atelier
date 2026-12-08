@@ -1,23 +1,62 @@
 <script setup lang="ts">
-// Placeholder V1a — l'interface Bibliothèque arrive ici.
-const health = ref<{ ok: boolean; name: string; version: string } | null>(null)
-
-onMounted(async () => {
-  try {
-    health.value = await $fetch("/api/health")
-  } catch {
-    health.value = null
-  }
-})
+// Coquille globale : navigation + styles. L'interface complète arrive en V1a.
 </script>
 
 <template>
-  <main style="font-family: system-ui, sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1rem">
-    <h1>Atelier</h1>
-    <p>Squelette du projet — bibliothèque 3D auto-hébergée.</p>
-    <p v-if="health">
-      API : <strong>{{ health.name }}</strong> v{{ health.version }} — opérationnelle ✅
-    </p>
-    <p v-else>API injoignable ❌</p>
-  </main>
+  <div id="app-shell">
+    <header id="topbar">
+      <NuxtLink to="/" class="brand">Atelier</NuxtLink>
+      <nav>
+        <NuxtLink to="/">Bibliothèque</NuxtLink>
+        <NuxtLink to="/materiaux">Matériaux</NuxtLink>
+        <NuxtLink to="/imprimantes">Imprimantes</NuxtLink>
+        <NuxtLink to="/historique">Historique</NuxtLink>
+        <NuxtLink to="/files">Files</NuxtLink>
+        <NuxtLink to="/reglages">Réglages</NuxtLink>
+      </nav>
+    </header>
+    <NuxtPage />
+  </div>
 </template>
+
+<style>
+:root {
+  --bg: #14161a;
+  --panel: #1e2128;
+  --panel-2: #262a33;
+  --text: #e8eaf0;
+  --muted: #9aa1b0;
+  --accent: #6ea8fe;
+  --ok: #4caf7d;
+  --warn: #e0a63c;
+  --bad: #e05c5c;
+  --border: #323844;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; font-size: 15px; }
+a { color: var(--accent); text-decoration: none; }
+#topbar { display: flex; align-items: center; gap: 1.5rem; padding: 0.7rem 1.2rem; background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+#topbar .brand { font-weight: 700; font-size: 1.1rem; color: var(--text); }
+#topbar nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+#topbar nav a { color: var(--muted); padding: 0.3rem 0.6rem; border-radius: 6px; }
+#topbar nav a.router-link-active { color: var(--text); background: var(--panel-2); }
+main, .page { max-width: 1200px; margin: 0 auto; padding: 1.2rem; }
+h1 { font-size: 1.4rem; margin: 0.4rem 0 1rem; }
+h2 { font-size: 1.1rem; margin: 1.2rem 0 0.6rem; }
+input, select, textarea, button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 0.45rem 0.7rem; }
+button { cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #10131a; font-weight: 600; }
+button.danger { border-color: var(--bad); color: var(--bad); background: transparent; }
+input:focus, select:focus, textarea:focus { outline: 1px solid var(--accent); }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.badge { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--border); font-size: 0.78rem; color: var(--muted); }
+.badge.ok { color: var(--ok); border-color: var(--ok); }
+.badge.warn { color: var(--warn); border-color: var(--warn); }
+.badge.bad { color: var(--bad); border-color: var(--bad); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); }
+.grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.9rem; }
+@media (max-width: 640px) { .grid-cards { grid-template-columns: 1fr; } #topbar { flex-wrap: wrap; } }
+</style>
