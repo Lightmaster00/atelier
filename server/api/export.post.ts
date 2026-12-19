@@ -2,6 +2,7 @@ import { createReadStream, readFileSync, existsSync } from "node:fs"
 import path from "node:path"
 import AdmZip from "adm-zip"
 import { getDb } from "~~/shared/db"
+import { contentDisposition } from "~~/shared/content-disposition"
 
 /**
  * Export to the slicer — nominal path: one-click download.
@@ -23,7 +24,7 @@ export default defineEventHandler(async (event) => {
     const abs = path.resolve(model.path, rel)
     // Guard: only inside the model folder.
     if (!abs.startsWith(path.resolve(model.path) + path.sep)) throw createError({ statusCode: 400, statusMessage: "chemin invalide" })
-    if (libraryRoot && !abs.startsWith(path.resolve(libraryRoot))) throw createError({ statusCode: 400 })
+    if (libraryRoot && !abs.startsWith(path.resolve(libraryRoot) + path.sep)) throw createError({ statusCode: 400, statusMessage: "chemin invalide" })
     if (!existsSync(abs)) throw createError({ statusCode: 404, statusMessage: `fichier introuvable : ${rel}` })
     absPaths.push(abs)
   }
@@ -34,7 +35,7 @@ export default defineEventHandler(async (event) => {
     // Fichier d'origine, sans conversion.
     const abs = absPaths[0]
     setResponseHeader(event, "content-type", "application/octet-stream")
-    setResponseHeader(event, "content-disposition", `attachment; filename="atelier-model${body.modelId}-${safeName}${path.extname(abs)}"`)
+    setResponseHeader(event, "content-disposition", contentDisposition(`atelier-model${body.modelId}-${safeName}${path.extname(abs)}`))
     return sendStream(event, createReadStream(abs))
   }
 
@@ -43,6 +44,6 @@ export default defineEventHandler(async (event) => {
   for (const abs of absPaths) zip.addLocalFile(abs)
   const buffer = zip.toBuffer()
   setResponseHeader(event, "content-type", "application/zip")
-  setResponseHeader(event, "content-disposition", `attachment; filename="atelier-model${body.modelId}-${safeName}.zip"`)
+  setResponseHeader(event, "content-disposition", contentDisposition(`atelier-model${body.modelId}-${safeName}.zip`))
   return buffer
 })

@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, statSync } from "node:fs"
 import path from "node:path"
+import { contentDisposition } from "~~/shared/content-disposition"
 
 const MIME: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -29,7 +30,7 @@ export default defineEventHandler((event) => {
   setResponseHeader(event, "content-type", MIME[ext] ?? "application/octet-stream")
   // Images display inline; everything else downloads.
   if (!MIME[ext]?.startsWith("image/")) {
-    setResponseHeader(event, "content-disposition", `attachment; filename="${path.basename(abs)}"`)
+    setResponseHeader(event, "content-disposition", contentDisposition(path.basename(abs)))
   }
   return sendStream(event, createReadStream(abs))
 })
