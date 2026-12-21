@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in Atelier doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: version
+    attributes:
+      label: Atelier version or image tag
+      placeholder: "ghcr.io/lightmaster00/atelier:latest, commit abc1234…"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How is it installed?
+      options: [Docker Compose, Unraid template, From source]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker logs atelier` around the problem. Remove tokens and addresses first."
+      render: text
