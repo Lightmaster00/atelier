@@ -1,7 +1,7 @@
 <script setup lang="ts">
 interface FileRow { id: number; rel_path: string; ext: string; size: number; is_image: number; variant_name: string | null; dims: [number, number, number] | null; volume_mm3: number | null }
 interface Variant { id: number; name: string; kind: string }
-interface PrintRow { id: number; result: string; notes: string | null; est_amount: number | null; cost: number | null; printer_name: string | null; created_at: string }
+interface PrintRow { id: number; result: string; notes: string | null; est_amount: number | null; cost: number | null; printer_name: string | null; created_at: string; photo_path: string | null }
 interface Printer { id: number; name: string; technology: string; presets: Array<{ id: number; name: string }> }
 
 // Formats affichables dans la visionneuse client (three.js).
@@ -127,6 +127,24 @@ async function exportFiles() {
   URL.revokeObjectURL(url)
   void disposition
 }
+
+// Print queue
+const queueNote = ref("")
+const queueVariant = ref<number | null>(null)
+const queueMessage = ref("")
+async function addToQueue() {
+  queueMessage.value = ""
+  try {
+    await $fetch("/api/print-queue", { method: "POST", body: { model_id: id, variant_id: queueVariant.value, note: queueNote.value || null } })
+    queueNote.value = ""
+    queueMessage.value = t("queue.added")
+  } catch (err: any) {
+    queueMessage.value = t("common.failed", { msg: err.statusMessage ?? err.message })
+  }
+}
+
+// Photos of the successful prints, newest first
+const successPhotos = computed(() => (data.value?.prints ?? []).filter((p) => p.result === "reussi" && p.photo_path))
 
 async function recordPrint() {
   const res = await $fetch<{ ok: boolean; id: number }>("/api/prints", {
@@ -257,6 +275,21 @@ async function recordPrint() {
           <p class="small muted">{{ estimate.note }}</p>
         </div>
 
+        <!-- Print queue -->
+        <div style="margin-top: 0.8rem; border-top: 1px solid var(--border); padding-top: 0.8rem" data-testid="queue-add">
+          <strong>{{ t("queue.addTitle") }}</strong>
+          <div style="display: flex; gap: 0.5rem; margin-top: 0.4rem; flex-wrap: wrap; align-items: center">
+            <select v-if="data.variants.length" v-model="queueVariant">
+              <option :value="null">{{ t("queue.anyVariant") }}</option>
+              <option v-for="v in data.variants" :key="v.id" :value="v.id">{{ v.name }}</option>
+            </select>
+            <input v-model="queueNote" maxlength="500" :placeholder="t('queue.notePlaceholder')" style="flex: 1; min-width: 200px" />
+            <button @click="addToQueue">{{ t("queue.addBtn") }}</button>
+            <NuxtLink v-if="queueMessage === t('queue.added')" to="/a-imprimer" class="small">{{ queueMessage }} →</NuxtLink>
+            <span v-else-if="queueMessage" class="small badge bad">{{ queueMessage }}</span>
+          </div>
+        </div>
+
         <!-- “I printed this” -->
         <div style="margin-top: 0.8rem; border-top: 1px solid var(--border); padding-top: 0.8rem">
           <strong>{{ t("model.iPrintedThis") }}</strong>
@@ -274,6 +307,18 @@ async function recordPrint() {
             <button @click="recordPrint">{{ t("common.save") }}</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Photos of successful prints -->
+    <div v-if="successPhotos.length" class="panel" data-testid="success-photos">
+      <h2 style="margin-top: 0">{{ t("model.successPhotos") }}</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.6rem">
+        <a v-for="p in successPhotos" :key="p.id" :href="`/api/prints/${p.id}/photo`" target="_blank" rel="noopener" style="display: block">
+          <img :src="`/api/prints/${p.id}/photo`" :alt="t('model.successPhotoAlt', { date: p.created_at.slice(0, 10) })" loading="lazy"
+               style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px" />
+          <span class="small muted">{{ p.created_at.slice(0, 10) }}<template v-if="p.printer_name"> · {{ p.printer_name }}</template></span>
+        </a>
       </div>
     </div>
 

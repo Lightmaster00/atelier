@@ -1,5 +1,5 @@
 <script setup lang="ts">
-interface PrintRow { id: number; model_name: string | null; printer_name: string | null; technology: string | null; result: string; cause: string | null; notes: string | null; est_amount: number | null; cost: number | null; created_at: string; material: string | null; color_name: string | null; photo_path: string | null }
+interface PrintRow { id: number; model_id: number | null; model_name: string | null; printer_name: string | null; technology: string | null; result: string; cause: string | null; notes: string | null; est_amount: number | null; cost: number | null; created_at: string; material: string | null; color_name: string | null; photo_path: string | null }
 
 const { t, tResult } = useI18n()
 
@@ -95,7 +95,7 @@ async function uploadGcode(files: FileList | null) {
               <button v-else class="small" @click="pickPhoto(p.id)">📷</button>
             </td>
             <td>{{ p.created_at.slice(0, 16) }}</td>
-            <td><NuxtLink v-if="p.model_name" :to="`/models/${p.id}`">{{ p.model_name }}</NuxtLink><span v-else class="muted">—</span></td>
+            <td><NuxtLink v-if="p.model_id && p.model_name" :to="`/models/${p.model_id}`">{{ p.model_name }}</NuxtLink><span v-else class="muted">—</span></td>
             <td>{{ p.printer_name ?? "—" }}</td>
             <td class="small muted">{{ p.material ?? "" }} {{ p.color_name ?? "" }}</td>
             <td><span class="badge" :class="p.result === 'reussi' ? 'ok' : p.result === 'rate' ? 'bad' : 'warn'">{{ tResult(p.result) }}</span></td>

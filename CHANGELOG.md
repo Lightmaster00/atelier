@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Print queue and successful prints
+- **To print** page: a shared queue of models to print, with three statuses (to print, printing, done), a note and who added it. Add a model (or one variant) from its page; any signed-in account can use it.
+- Model pages show the photos of their successful prints.
+- Fix: in the print history, the model link opened the model whose id was the print's id.
+
 ### Container resilience (Unraid)
 - Dockerfile now defaults `ATELIER_LIBRARY_PATH`, `ATELIER_ARRIVEE_PATH` and `ATELIER_APPDATA` to the standard mount points: mounting the volumes is enough, no extra environment variable required.
 - `start.sh`: the API/UI is the primary process — a robot exit (misconfiguration or crash) no longer stops the whole container.
