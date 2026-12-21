@@ -15,6 +15,7 @@ export default {
   "nav.library": "Bibliothèque",
   "nav.materials": "Matériaux",
   "nav.printers": "Imprimantes",
+  "nav.printQueue": "À imprimer",
   "nav.history": "Historique",
   "nav.queues": "Files",
   "nav.settings": "Réglages",
@@ -94,6 +95,8 @@ export default {
   "model.iPrintedThis": "J'ai imprimé ça",
   "model.notesPlaceholder": "Notes (réglages, cause…)",
   "model.photoLabel": "Photo",
+  "model.successPhotos": "Impressions réussies",
+  "model.successPhotoAlt": "Impression réussie du {date}",
   "model.printHistory": "Historique d'impression",
   "model.thDate": "Date",
   "model.thPrinter": "Imprimante",
@@ -262,6 +265,25 @@ export default {
   "viewer.hint": "Cliquer-glisser pour tourner, molette pour zoomer.",
   "viewer.unavailable": "Visionneuse indisponible : {msg}",
   "viewer.downloadFailed": "téléchargement impossible ({status})",
+
+  // File d'impression
+  "queue.title": "À imprimer",
+  "queue.hint": "Ce que la maison veut imprimer. Lancez une impression, marquez-la faite ou remettez-la dans la file.",
+  "queue.empty": "Rien dans la file. Ajoutez un modèle depuis sa page.",
+  "queue.status.a_imprimer": "À imprimer",
+  "queue.status.en_cours": "En cours",
+  "queue.status.fait": "Fait",
+  "queue.start": "Lancer",
+  "queue.finish": "Fait",
+  "queue.backToQueue": "Remettre dans la file",
+  "queue.remove": "Retirer de la file",
+  "queue.clearDone": "Vider les faits",
+  "queue.addedBy": "par {name}",
+  "queue.addTitle": "File d'impression",
+  "queue.anyVariant": "Toute variante",
+  "queue.notePlaceholder": "Note (couleur, échelle, pour qui…)",
+  "queue.addBtn": "Ajouter à la file",
+  "queue.added": "Ajouté à la file",
 } as const
 
 export type FrKey = keyof typeof fr

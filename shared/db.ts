@@ -1,6 +1,7 @@
 import Database from "better-sqlite3"
 import { mkdirSync } from "node:fs"
 import path from "node:path"
+import { ensurePrintQueue } from "./print-queue"
 
 /**
  * SQLite database in appdata — an index rebuildable from the
@@ -193,6 +194,8 @@ function migrate(db: Database.Database) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `)
+
+  ensurePrintQueue(db)
 
   // Duplicates: SHA-256 fingerprint of incoming files (never of the library).
   try {

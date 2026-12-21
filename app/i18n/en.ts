@@ -17,6 +17,7 @@ const en: Record<FrKey, string> = {
   "nav.library": "Library",
   "nav.materials": "Materials",
   "nav.printers": "Printers",
+  "nav.printQueue": "To print",
   "nav.history": "History",
   "nav.queues": "Queues",
   "nav.settings": "Settings",
@@ -96,6 +97,8 @@ const en: Record<FrKey, string> = {
   "model.iPrintedThis": "I printed this",
   "model.notesPlaceholder": "Notes (settings, cause…)",
   "model.photoLabel": "Photo",
+  "model.successPhotos": "Successful prints",
+  "model.successPhotoAlt": "Successful print of {date}",
   "model.printHistory": "Print history",
   "model.thDate": "Date",
   "model.thPrinter": "Printer",
@@ -264,6 +267,25 @@ const en: Record<FrKey, string> = {
   "viewer.hint": "Click-drag to rotate, scroll to zoom.",
   "viewer.unavailable": "Viewer unavailable: {msg}",
   "viewer.downloadFailed": "download failed ({status})",
+
+  // Print queue
+  "queue.title": "To print",
+  "queue.hint": "What the household wants printed. Start a print, mark it done, or put it back in the queue.",
+  "queue.empty": "Nothing in the queue. Add a model from its page.",
+  "queue.status.a_imprimer": "To print",
+  "queue.status.en_cours": "Printing",
+  "queue.status.fait": "Done",
+  "queue.start": "Start",
+  "queue.finish": "Done",
+  "queue.backToQueue": "Back to queue",
+  "queue.remove": "Remove from the queue",
+  "queue.clearDone": "Clear done",
+  "queue.addedBy": "by {name}",
+  "queue.addTitle": "Print queue",
+  "queue.anyVariant": "Any variant",
+  "queue.notePlaceholder": "Note (colour, scale, for whom…)",
+  "queue.addBtn": "Add to the queue",
+  "queue.added": "Added to the queue",
 }
 
 export default en
