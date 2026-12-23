@@ -25,6 +25,21 @@ export function ensureLibrary(db: Database.Database) {
   addColumn(db, "models", "render TEXT") // picture drawn from the previews
   addColumn(db, "models", "up TEXT") // axis pointing up, found by the robot
   addColumn(db, "models", "up_manual TEXT") // the same, chosen by hand (kept in .meta3d.json)
+  addColumn(db, "models", "held INTEGER NOT NULL DEFAULT 0") // set aside, waiting to be identified
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS identify_jobs (
+      model_id INTEGER PRIMARY KEY REFERENCES models(id) ON DELETE CASCADE,
+      status TEXT NOT NULL, -- proposed | done | nothing | skipped | failed
+      query TEXT, candidates_json TEXT, proposed_json TEXT, note TEXT, checked_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS identify_moves (
+      id INTEGER PRIMARY KEY, model_id INTEGER NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+      from_path TEXT NOT NULL, to_path TEXT NOT NULL, meta_before TEXT, image TEXT, was_held INTEGER NOT NULL,
+      by TEXT NOT NULL, name_before TEXT NOT NULL, name_after TEXT NOT NULL,
+      at TEXT NOT NULL DEFAULT (datetime('now')), undone_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_models_held ON models(held) WHERE held = 1;
+  `)
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_model_files_pending ON model_files(model_id, id) WHERE geometry_done = 0;
     CREATE TABLE IF NOT EXISTS preview_requests (model_id INTEGER PRIMARY KEY REFERENCES models(id) ON DELETE CASCADE);
@@ -114,7 +129,8 @@ function shuffled(seed: string): string {
 
 export function buildFilter(query: Record<string, unknown>): { where: string; params: unknown[]; order: string } {
   const get = (key: string) => (typeof query[key] === "string" ? (query[key] as string).trim() : "")
-  const where = ["m.missing_since IS NULL"]
+  // Models set aside have their own page.
+  const where = ["m.missing_since IS NULL", "m.held = 0"]
   const params: unknown[] = []
 
   // Every word must match. The trigram index needs 3 characters; shorter words use LIKE.

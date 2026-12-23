@@ -8,6 +8,21 @@ import path from "node:path"
  * never overwrites it (manual correction).
  */
 
+/** What the identification robot found, or what was confirmed on its page. */
+export interface WebInfo {
+  name?: string
+  creator?: string
+  license?: string
+  collection?: string
+  description?: string
+  source_url?: string
+  site?: string
+  tags?: string[]
+  original_name?: string
+  by: "robot" | "user"
+  at: string
+}
+
 export interface Meta3d {
   version: 1
   license?: string
@@ -17,6 +32,8 @@ export interface Meta3d {
   tags?: string[]
   /** Axis pointing up, chosen by hand: z, y, -y, -z, x or -x. */
   up?: string
+  /** Found on the internet: wins over the folder and model.json, never over a locked value. */
+  web?: WebInfo
   /** Unvalidated AI suggestion (“To verify” queue) — never treated as a license. */
   license_suggestion?: string
   /** Keys locked by manual correction. */
@@ -44,7 +61,7 @@ export function readMeta(modelDir: string): Meta3d | null {
 }
 
 /** Atomic write: a crash never leaves a half-written source of truth. */
-function save(modelDir: string, meta: Meta3d) {
+export function saveMeta(modelDir: string, meta: Meta3d) {
   const p = metaPath(modelDir)
   const tmp = `${p}.tmp`
   writeFileSync(tmp, JSON.stringify(meta, null, 2) + "\n", "utf8")
@@ -63,7 +80,7 @@ export function writeMetaLocked(modelDir: string, patch: Record<string, string |
     ;(merged as unknown as Record<string, unknown>)[key] = value
     merged.locks[key] = true
   }
-  save(modelDir, merged)
+  saveMeta(modelDir, merged)
   return merged
 }
 
@@ -84,7 +101,7 @@ export function writeMeta(modelDir: string, patch: Partial<Meta3d>): Meta3d {
 
   if (!existing || JSON.stringify(existing) !== JSON.stringify(merged)) {
     try {
-      save(modelDir, merged)
+      saveMeta(modelDir, merged)
     } catch (err) {
       console.warn(`[meta] ${metaPath(modelDir)} not written: ${(err as Error).message}`)
     }

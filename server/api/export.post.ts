@@ -2,6 +2,7 @@ import { createReadStream, readFileSync, existsSync } from "node:fs"
 import path from "node:path"
 import AdmZip from "adm-zip"
 import { getDb } from "~~/shared/db"
+import { config } from "../../robot/config"
 import { contentDisposition } from "~~/shared/content-disposition"
 
 /**
@@ -24,7 +25,7 @@ export default defineEventHandler(async (event) => {
     const abs = path.resolve(model.path, rel)
     // Guard: only inside the model folder.
     if (!abs.startsWith(path.resolve(model.path) + path.sep)) throw createError({ statusCode: 400, statusMessage: "chemin invalide" })
-    if (libraryRoot && !abs.startsWith(path.resolve(libraryRoot) + path.sep)) throw createError({ statusCode: 400, statusMessage: "chemin invalide" })
+    if (libraryRoot && ![libraryRoot, config.identifyPath].some((r) => r && abs.startsWith(path.resolve(r) + path.sep))) throw createError({ statusCode: 400, statusMessage: "chemin invalide" })
     if (!existsSync(abs)) throw createError({ statusCode: 404, statusMessage: `fichier introuvable : ${rel}` })
     absPaths.push(abs)
   }

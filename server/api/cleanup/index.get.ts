@@ -10,6 +10,6 @@ export default defineEventHandler(() => {
     creators: creators.suggestions,
     unknown_creators: creators.unknown,
     licenses: findLicenseIssues(db),
-    without_license: (db.prepare("SELECT COUNT(*) AS n FROM models WHERE missing_since IS NULL AND (license IS NULL OR license = '')").get() as { n: number }).n,
+    without_license: (db.prepare("SELECT COUNT(*) AS n FROM models WHERE missing_since IS NULL AND held = 0 AND (license IS NULL OR license = '')").get() as { n: number }).n,
   }
 })

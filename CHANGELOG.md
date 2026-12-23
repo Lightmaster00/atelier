@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.4.0 — unreleased
+
+- **Identification robot**: looks models up on the internet, fills in name, creator, picture, description, tags and source link, then files the folder at its place. Off until you pick a mode on the new **To identify** page: “suggests” (nothing moves without a click) or “files alone when certain”.
+- Sources: the official APIs of Cults3D, MyMiniFactory and Thingiverse with your own free keys, and your own SearXNG for the rest of the web. Each has a daily ceiling and rests when it refuses.
+- Certain means proven: the folder itself names the creator found, or a long precise title about the right franchise with no rival. Everything else is a question, with your model drawn next to the pages found.
+- Every filing is recorded and can be undone, names and picture included. Nothing is overwritten, even when two names differ only by their case.
+- Models placed in an `a-identifier` folder next to the library wait there, out of the library, until they are identified (`ATELIER_IDENTIFY_PATH` to choose another folder).
+- What was typed by hand always wins over what the robot finds. `model.json` sheets are still never modified.
+
 ## 0.3.0 — December 23, 2026
 
 - **Assembled view**: every part of a model in one 3D view, STL, OBJ and 3MF. Parts exported in place are shown assembled, the others side by side; spread them apart, locate, hide or isolate one. Pre-supported copies and duplicate versions are left out by default.
