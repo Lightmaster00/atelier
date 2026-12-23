@@ -27,8 +27,8 @@ const choice = ref<"assembled" | "flat" | null>(null) // null: follow the detect
 const mode = computed(() => choice.value ?? (inPlace.value ? "assembled" : "flat"))
 const pickedName = computed(() => props.parts.find((p) => p.id === picked.value)?.name)
 
-// Muted, distinct tints: neighbours stay readable without looking like a toy.
-const TINTS = [0xc9c2b4, 0xd98e5f, 0x7f9fb0, 0xb7a35a, 0x8fa883, 0xb58a9c, 0x6f8f8b, 0xc7a98b, 0x9a93b8, 0xa8a29a]
+// Primer grey first, then paints that stay readable on the green mat.
+const TINTS = [0xd3d5d1, 0xe0a15e, 0x9fc0d6, 0xe6d58a, 0xd99a94, 0xc3b2d9, 0xb9c7a0, 0xf0e6d6, 0x8fa9b8, 0xcfa98a]
 
 let scene: any, camera: any, controls: any, renderer: any, THREE: typeof import("three")
 let stop: (() => void) | null = null
@@ -61,7 +61,7 @@ function look() {
   for (const [id, mesh] of meshes) {
     mesh.visible = !hidden.value.has(id)
     const material = mesh.material as MeshStandardMaterial
-    material.emissive.setHex(id === picked.value ? 0x9a3f06 : 0)
+    material.emissive.setHex(id === picked.value ? 0x7a5c00 : 0)
     material.transparent = picked.value !== null && id !== picked.value
     material.opacity = material.transparent ? 0.45 : 1
     material.depthWrite = !material.transparent
@@ -134,7 +134,7 @@ onMounted(async () => {
     camera.up.set(0, 0, 1) // printing files stand on Z
     controls = new OrbitControls(camera, el)
     controls.addEventListener("change", redraw)
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 1.5))
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x5f7a70, 1.5))
     const sun = new THREE.DirectionalLight(0xffffff, 2)
     sun.position.set(-2, -3, 4)
     scene.add(sun)
@@ -202,7 +202,7 @@ function showAll() {
 
 <template>
   <div class="viewer">
-    <div class="stage">
+    <div class="stage mat">
       <canvas ref="canvas" :aria-label="t('assembly.canvas', { n: ready.length })" role="img" />
       <p v-if="error" class="note bad">{{ error }}</p>
       <p v-else-if="!ready.length" class="note">{{ pending ? t("assembly.preparing", { n: pending }) : t("assembly.none") }}</p>
@@ -229,19 +229,14 @@ function showAll() {
 </template>
 
 <style scoped>
-.stage { position: relative; background: var(--panel-2); border-radius: 8px; overflow: hidden; height: min(62vh, 620px); min-height: 320px; }
+.stage { position: relative; border-radius: 6px; overflow: hidden; height: min(66vh, 680px); min-height: 320px; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
-.note { position: absolute; left: 0.8rem; top: 0.7rem; margin: 0; font-size: 0.85rem; color: var(--muted); }
-.note.bad { color: var(--bad); }
+.note { position: absolute; left: 0.8rem; top: 0.7rem; margin: 0; font-size: 0.9rem; color: var(--mat-text); }
+.note.bad { color: #ffc2bd; }
 .picked { position: absolute; left: 0.7rem; bottom: 0.7rem; right: 0.7rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-.picked strong { background: var(--panel); padding: 0.3rem 0.6rem; border-radius: 6px; overflow-wrap: anywhere; }
+.picked strong { background: var(--panel); color: var(--text); padding: 0.3rem 0.6rem; border-radius: 6px; overflow-wrap: anywhere; }
 .bar { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; margin-top: 0.6rem; }
 .bar label { display: flex; align-items: center; gap: 0.5rem; }
-.seg { display: inline-flex; }
-@media (max-width: 820px) { .stage { height: 48vh; } }
-.seg button { border-radius: 0; margin-left: -1px; color: var(--muted); }
-.seg button:first-child { border-radius: 6px 0 0 6px; margin: 0; }
-.seg button:last-child { border-radius: 0 6px 6px 0; }
-.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+@media (max-width: 900px) { .stage { height: 48vh; } }
 </style>

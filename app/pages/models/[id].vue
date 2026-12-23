@@ -42,6 +42,7 @@ const variantFilter = ref<string | null>(null) // null = the parts shown by defa
 const hidden = ref<Set<number>>(new Set())
 const picked = ref<number | null>(null)
 const stage = ref<"3d" | "photos">("3d")
+const photo = ref(0)
 const original = ref<FileRow | null>(null) // full-detail view of one part
 function fileUrl(f: FileRow): string {
   return `/api/file?path=${encodeURIComponent((data.value!.model.path as string) + "/" + f.rel_path)}`
@@ -84,7 +85,24 @@ onMounted(async () => {
   if (!parts.value.length && imageFiles.value.length) stage.value = "photos"
   shortlist.load()
   prepare()
+  loadMore()
 })
+
+// Under the model: its parts, the print to prepare, what came out before.
+const tab = ref<"parts" | "print" | "history">("parts")
+const more = ref<Array<Record<string, any>>>([])
+const moreOf = ref<{ key: "license" | "creator"; value: string } | null>(null)
+async function loadMore() {
+  const m = data.value!.model
+  const of = m.license && m.license !== "Original" ? { key: "license" as const, value: m.license as string } : !nobody(m.creator) ? { key: "creator" as const, value: m.creator as string } : null
+  if (!of) return
+  const rows = await $fetch<Array<Record<string, any>>>("/api/models", { query: { [of.key]: of.value, sort: "random", seed: id, limit: 9, nsfw: "hide" } }).catch(() => [])
+  more.value = rows.filter((r) => r.id !== id).slice(0, 8)
+  moreOf.value = of
+}
+const { nobody } = useLibraryNames()
+const { refresh: refreshCounts } = useOverview()
+async function queueNow() { await addToQueue(); refreshCounts() }
 
 function toggle(fileId: number) {
   const s = new Set(selected.value)
@@ -236,84 +254,136 @@ async function recordPrint() {
 
 <template>
   <main v-if="data">
-    <p><NuxtLink to="/">{{ t("model.backToLibrary") }}</NuxtLink></p>
+    <nav class="crumbs">
+      <NuxtLink to="/">{{ t("browse.library") }}</NuxtLink>
+      <NuxtLink v-if="data.model.license" :to="{ path: '/', query: { license: data.model.license } }">{{ data.model.license }}</NuxtLink>
+      <NuxtLink v-if="!nobody(data.model.creator)" :to="{ path: '/', query: { ...(data.model.license ? { license: data.model.license } : {}), creator: data.model.creator } }">{{ data.model.creator }}</NuxtLink>
+    </nav>
 
     <div class="top">
-      <!-- The model itself -->
-      <section>
-        <div v-if="parts.length && imageFiles.length" class="tabs" role="group">
-          <button :aria-pressed="stage === '3d'" @click="stage = '3d'">{{ t("model.stage3d") }}</button>
-          <button :aria-pressed="stage === 'photos'" @click="stage = 'photos'">{{ t("model.stagePhotos", { n: imageFiles.length }) }}</button>
-        </div>
+      <section class="show">
         <AssemblyViewer v-if="stage === '3d'" v-model:hidden="hidden" v-model:picked="picked" :parts="viewerParts" :pending="pending" :up="data.up" @stand="standUp" />
-        <div v-else class="photos">
-          <a v-for="f in imageFiles" :key="f.id" :href="fileUrl(f)" target="_blank" rel="noopener"><img :src="fileUrl(f)" :alt="f.rel_path" loading="lazy" /></a>
+        <a v-else class="photo mat" :href="fileUrl(imageFiles[photo]!)" target="_blank" rel="noopener"><img :src="fileUrl(imageFiles[photo]!)" :alt="imageFiles[photo]!.rel_path" /></a>
+        <div v-if="imageFiles.length" class="film">
+          <button v-if="parts.length" :aria-pressed="stage === '3d'" class="cube" @click="stage = '3d'">{{ t("model.stage3d") }}</button>
+          <button v-for="(f, i) in imageFiles.slice(0, 24)" :key="f.id" :aria-pressed="stage === 'photos' && photo === i" :aria-label="t('peek.photo', { n: i + 1 })" @click="stage = 'photos'; photo = i"><img :src="fileUrl(f)" alt="" loading="lazy" /></button>
         </div>
       </section>
 
-      <!-- What it is, what it takes -->
-      <section>
+      <section class="facts">
         <h1>{{ data.model.name }}</h1>
-        <p class="facts muted">
+        <p class="who">
           <NuxtLink v-if="data.model.license" :to="{ path: '/', query: { license: data.model.license } }">{{ data.model.license }}</NuxtLink>
-          <NuxtLink :to="{ path: '/', query: { creator: data.model.creator } }">{{ data.model.creator }}</NuxtLink>
-          <span v-if="data.model.character_name && data.model.character_name !== data.model.name">{{ data.model.character_name }}</span>
-          <span v-if="data.model.type">{{ tType(data.model.type) }}</span>
+          <NuxtLink v-if="!nobody(data.model.creator)" :to="{ path: '/', query: { creator: data.model.creator } }">{{ data.model.creator }}</NuxtLink>
+          <span v-if="data.model.type" class="muted">{{ tType(data.model.type) }}</span>
         </p>
-        <p class="facts">
-          <span v-if="data.model.completeness !== 'non vérifié'" class="badge" :class="data.model.completeness === 'complet' ? 'ok' : 'warn'">{{ tCompleteness(data.model.completeness) }}</span>
-          <NuxtLink v-for="tag in data.tags" :key="tag" :to="{ path: '/', query: { tag } }" class="badge">#{{ tag }}</NuxtLink>
-          <button v-if="!editing" class="ghost small" @click="startEdit">{{ t("model.edit") }}</button>
-        </p>
-      <div v-if="editing" class="edit">
-        <input v-model="editForm.license" :placeholder="t('model.placeholderLicense')" />
-        <input v-model="editForm.character" :placeholder="t('model.placeholderCharacter')" />
-        <input v-model="editForm.creator" :placeholder="t('model.placeholderCreator')" />
-        <input v-model="editForm.type" :placeholder="t('model.placeholderType')" />
-        <input v-model="editForm.tags" :placeholder="t('model.placeholderTags')" />
-        <button class="primary" @click="saveEdit">{{ t("model.saveLocked") }}</button>
-        <button @click="editing = false">{{ t("common.cancel") }}</button>
-      </div>
-        <p v-if="editError" class="badge bad">{{ editError }}</p>
         <p v-if="data.model.missing_since" class="badge warn">{{ t("model.missing") }}</p>
 
-        <dl v-if="data.summary.measured" class="summary">
-          <div v-if="data.summary.dims"><dt>{{ t("summary.height") }}</dt><dd>{{ Math.round(data.summary.dims[2]!) }} mm</dd></div>
-          <div><dt>{{ t("summary.parts") }}</dt><dd>{{ data.summary.parts }}</dd></div>
-          <div v-if="data.summary.largest_part"><dt>{{ t("summary.largest") }}</dt><dd>{{ data.summary.largest_part.map(Math.round).join(" × ") }} mm</dd></div>
+        <div class="acts">
+          <button class="primary" @click="queueNow">{{ t("peek.queue") }}</button>
+          <button :aria-pressed="shortlist.has(id)" class="heart" @click="shortlist.toggle(id)"><AppIcon name="heart" :filled="shortlist.has(id)" /> {{ shortlist.has(id) ? t("choose.kept") : t("choose.keepShort") }}</button>
+        </div>
+        <p v-if="queueMessage" class="small" role="status"><NuxtLink v-if="queueMessage === t('queue.added')" to="/a-imprimer">{{ queueMessage }}</NuxtLink><span v-else class="badge bad">{{ queueMessage }}</span></p>
+
+        <dl v-if="data.summary.measured">
+          <div v-if="data.summary.dims"><dt>{{ t("summary.height") }}</dt><dd class="num">{{ Math.round(data.summary.dims[2]!) }} mm</dd></div>
+          <div><dt>{{ t("summary.parts") }}</dt><dd class="num">{{ data.summary.parts }}</dd></div>
+          <div v-if="data.summary.largest_part"><dt>{{ t("summary.largest") }}</dt><dd class="num">{{ data.summary.largest_part.map(Math.round).join(" × ") }} mm</dd></div>
         </dl>
         <table v-if="data.summary.printers.length" class="fits">
           <tbody>
             <tr v-for="p in data.summary.printers" :key="p.id">
               <td>{{ p.name }}</td>
-              <td><span class="badge" :class="p.fits ? 'ok' : 'bad'">{{ p.fits ? t("summary.fits") : t("summary.tooBig", { pct: Math.floor(p.max_scale * 100) }) }}</span></td>
-              <td>~{{ p.amount }} {{ p.unit }}<template v-if="p.cost != null"> · {{ p.cost.toFixed(2) }} €</template></td>
+              <td :class="p.fits ? 'ok' : 'bad'">{{ p.fits ? t("summary.fits") : t("summary.tooBig", { pct: Math.floor(p.max_scale * 100) }) }}</td>
+              <td class="num">~{{ p.amount }} {{ p.unit }}<template v-if="p.cost != null">, {{ p.cost.toFixed(2) }} €</template></td>
             </tr>
           </tbody>
         </table>
-        <p v-if="data.summary.measured" class="small muted">
-          {{ t("summary.solid") }}<template v-if="data.summary.measured < data.summary.parts"> {{ t("summary.partial", { n: data.summary.measured, total: data.summary.parts }) }}</template>
-        </p>
+        <p v-if="data.summary.measured" class="small muted">{{ t("summary.solid") }}<template v-if="data.summary.measured < data.summary.parts"> {{ t("summary.partial", { n: data.summary.measured, total: data.summary.parts }) }}</template></p>
 
-        <p class="actions">
-          <button :aria-pressed="shortlist.has(id)" @click="shortlist.toggle(id)">{{ shortlist.has(id) ? "♥ " + t("choose.kept") : "♡ " + t("choose.keepShort") }}</button>
-          <a href="#print" class="jump">{{ t("model.printPanel") }}</a>
+        <p class="tags">
+          <span v-if="data.model.completeness !== 'non vérifié'" class="badge" :class="data.model.completeness === 'complet' ? 'ok' : 'warn'">{{ tCompleteness(data.model.completeness) }}</span>
+          <NuxtLink v-for="tag in data.tags" :key="tag" :to="{ path: '/', query: { tag } }" class="badge">#{{ tag }}</NuxtLink>
         </p>
-        <p v-if="data.model.description" style="white-space: pre-line">{{ data.model.description }}</p>
+        <p v-if="data.model.description" class="about">{{ data.model.description }}</p>
         <p v-if="data.model.source_url"><a :href="data.model.source_url" target="_blank" rel="noopener noreferrer">{{ t("model.source") }}</a></p>
-      <p class="small muted" style="margin-bottom: 0">
-        {{ t("model.statusLabel") }}
-        <button v-if="data.model.manual_status !== 'verifie_complet'" @click="setStatus('verifie_complet')">{{ t("model.markVerifiedComplete") }}</button>
-        <button v-else @click="setStatus(null)">{{ t("model.unmarkVerifiedComplete") }}</button>
-        <button v-if="data.model.manual_status !== 'imprime_avec_succes'" @click="setStatus('imprime_avec_succes')">{{ t("model.markPrintedSuccess") }}</button>
-        <button v-else @click="setStatus(null)">{{ t("model.unmarkPrintedSuccess") }}</button>
-      </p>
+
+        <div class="marks">
+          <label><input type="checkbox" :checked="data.model.manual_status === 'verifie_complet'" @change="setStatus(data.model.manual_status === 'verifie_complet' ? null : 'verifie_complet')" />{{ t("status.verifiedComplete") }}</label>
+          <label><input type="checkbox" :checked="data.model.manual_status === 'imprime_avec_succes'" @change="setStatus(data.model.manual_status === 'imprime_avec_succes' ? null : 'imprime_avec_succes')" />{{ t("status.printedSuccess") }}</label>
+          <button v-if="!editing" class="ghost" @click="startEdit">{{ t("model.edit") }}</button>
+        </div>
+        <form v-if="editing" class="edit" @submit.prevent="saveEdit">
+          <label>{{ t("filter.license") }}<input v-model="editForm.license" /></label>
+          <label>{{ t("model.placeholderCharacter") }}<input v-model="editForm.character" /></label>
+          <label>{{ t("filter.creator") }}<input v-model="editForm.creator" /></label>
+          <label>{{ t("filter.type") }}<input v-model="editForm.type" /></label>
+          <label class="wide">{{ t("model.placeholderTags") }}<input v-model="editForm.tags" /></label>
+          <button class="primary">{{ t("model.saveLocked") }}</button>
+          <button type="button" @click="editing = false">{{ t("common.cancel") }}</button>
+        </form>
+        <p v-if="editError" class="badge bad">{{ editError }}</p>
       </section>
     </div>
 
-    <!-- Parts + Print -->
-    <div class="panel">
-      <h2 style="margin-top: 0">{{ t("model.parts") }}</h2>
+    <div class="seg under" role="tablist">
+      <button role="tab" :aria-selected="tab === 'parts'" @click="tab = 'parts'">{{ t("model.tabParts") }} <span class="num muted">{{ meshFiles.length }}</span></button>
+      <button role="tab" :aria-selected="tab === 'print'" @click="tab = 'print'">{{ t("model.tabPrint") }}</button>
+      <button role="tab" :aria-selected="tab === 'history'" @click="tab = 'history'">{{ t("model.tabHistory", { n: data.prints.length }) }}</button>
+    </div>
+
+    <div v-if="tab !== 'history'" class="panel">
+      <template v-if="tab === 'print'">
+        <div class="row">
+          <select v-model="printerId" :aria-label="t('model.printerPlaceholder')">
+            <option :value="null">{{ t("model.printerPlaceholder") }}</option>
+            <option v-for="p in printers" :key="p.id" :value="p.id">{{ p.name }} ({{ p.technology === "fdm" ? t("tech.fdm") : t("tech.resineShort") }})</option>
+          </select>
+          <select v-if="selectedPrinter" v-model="presetId" :aria-label="t('model.presetPlaceholder')">
+            <option :value="null">{{ t("model.presetPlaceholder") }}</option>
+            <option v-for="pr in selectedPrinter.presets" :key="pr.id" :value="pr.id">{{ pr.name }}</option>
+          </select>
+          <select v-if="selectedPrinter" v-model="stockItemId" :aria-label="t('model.materialPlaceholder')">
+            <option :value="null">{{ t("model.materialPlaceholder") }}</option>
+            <option v-for="s in availableStock" :key="s.id" :value="s.id">{{ s.manufacturer_name }} {{ s.material }} {{ s.color_name }} — {{ Math.round(s.remaining) }}{{ s.technology === "filament" ? " g" : " ml" }}</option>
+          </select>
+          <button class="primary" :disabled="!printerId || selected.size === 0 || estimating" @click="runEstimate">{{ estimating ? "…" : t("model.estimateBtn") }}</button>
+          <button :disabled="selected.size === 0" @click="exportFiles">{{ t("model.exportBtn") }}</button>
+        </div>
+        <div v-if="estimate" class="block">
+          <p class="big"><strong class="num">{{ estimate.estAmount ?? "?" }} {{ estimate.unit }}</strong><span v-if="estimate.estTimeMin" class="num">~{{ estimate.estTimeMin }} min</span><span v-if="estimate.cost != null" class="num">{{ estimate.cost.toFixed(2) }} €</span></p>
+          <p v-if="estimate.stockWarning" class="badge bad">{{ t("estimate.stockWarning") }}</p>
+          <p v-for="p in estimate.pieces" :key="p.fileId" class="small">
+            <span class="badge" :class="p.fit === 'rentre' ? 'ok' : p.fit === 'rentre en tournant' ? 'warn' : p.fit === 'ne rentre pas' ? 'bad' : ''">{{ tFit(p.fit) }}</span> {{ p.relPath }}
+            <span v-if="p.maxScale != null && p.maxScale < 1" class="muted">{{ t("model.maxScale", { pct: Math.round(p.maxScale * 100) }) }}</span>
+          </p>
+          <p class="small muted">{{ estimate.note }}</p>
+        </div>
+        <div class="block" data-testid="queue-add">
+          <h2>{{ t("queue.addTitle") }}</h2>
+          <div class="row">
+            <select v-if="data.variants.length" v-model="queueVariant" :aria-label="t('queue.anyVariant')">
+              <option :value="null">{{ t("queue.anyVariant") }}</option>
+              <option v-for="v in data.variants" :key="v.id" :value="v.id">{{ v.name === "Racine" ? t("model.rootVariant") : v.name }}</option>
+            </select>
+            <input v-model="queueNote" maxlength="500" class="grow" :placeholder="t('queue.notePlaceholder')" :aria-label="t('queue.notePlaceholder')" />
+            <button @click="queueNow">{{ t("queue.addBtn") }}</button>
+          </div>
+        </div>
+        <div class="block">
+          <h2>{{ t("model.iPrintedThis") }}</h2>
+          <div class="row">
+            <select v-model="printForm.result" :aria-label="t('model.thResult')">
+              <option value="reussi">{{ tResult("reussi") }}</option><option value="rate">{{ tResult("rate") }}</option><option value="a_refaire">{{ tResult("a_refaire") }}</option>
+            </select>
+            <input v-model="printForm.notes" class="grow" :placeholder="t('model.notesPlaceholder')" :aria-label="t('model.notesPlaceholder')" />
+            <label class="small muted">{{ t("model.photoLabel") }} <input type="file" accept="image/*" @change="photoFile = ($event.target as HTMLInputElement).files?.[0] ?? null" /></label>
+            <button @click="recordPrint">{{ t("common.save") }}</button>
+          </div>
+        </div>
+        <h2 class="block">{{ t("model.parts") }}</h2>
+      </template>
+
       <div v-if="data.variants.length > 1 || leftOut.length" class="tabs">
         <button :aria-pressed="variantFilter === null" @click="variantFilter = null">{{ t("model.recommended") }}</button>
         <button v-for="v in data.variants.length > 1 ? data.variants : []" :key="v.id" :aria-pressed="variantFilter === v.name" @click="variantFilter = v.name">{{ v.name === "Racine" ? t("model.rootVariant") : v.name }}</button>
@@ -332,8 +402,8 @@ async function recordPrint() {
             <tr v-for="f in visibleFiles" :key="f.id" :class="{ on: picked === f.id, off: hidden.has(f.id) }">
               <td><input type="checkbox" :checked="selected.has(f.id)" :aria-label="f.rel_path" @change="toggle(f.id)" /></td>
               <td class="name">{{ f.rel_path }}</td>
-              <td>{{ f.dims ? f.dims.join(" × ") : "—" }}</td>
-              <td>{{ f.volume_mm3 ? `${(f.volume_mm3 / 1000).toFixed(1)} cm³` : "—" }}</td>
+              <td class="num">{{ f.dims ? f.dims.join(" × ") : "—" }}</td>
+              <td class="num">{{ f.volume_mm3 ? `${(f.volume_mm3 / 1000).toFixed(1)} cm³` : "—" }}</td>
               <td class="row-actions">
                 <template v-if="f.preview_url">
                   <button class="ghost small" @click="picked = picked === f.id ? null : f.id; stage = '3d'">{{ t("model.locate") }}</button>
@@ -346,133 +416,94 @@ async function recordPrint() {
         </table>
       </div>
       <StlViewer v-if="original" :key="original.id" :url="fileUrl(original)" :format="original.ext" />
-
-      <!-- Panneau Imprimer -->
-      <div id="print" style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 1rem; scroll-margin-top: 4rem">
-        <h2 style="margin-top: 0">{{ t("model.printPanel") }}</h2>
-        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center">
-          <select v-model="printerId">
-            <option :value="null">{{ t("model.printerPlaceholder") }}</option>
-            <option v-for="p in printers" :key="p.id" :value="p.id">{{ p.name }} ({{ p.technology === "fdm" ? t("tech.fdm") : t("tech.resineShort") }})</option>
-          </select>
-          <select v-if="selectedPrinter" v-model="presetId">
-            <option :value="null">{{ t("model.presetPlaceholder") }}</option>
-            <option v-for="pr in selectedPrinter.presets" :key="pr.id" :value="pr.id">{{ pr.name }}</option>
-          </select>
-          <select v-if="selectedPrinter" v-model="stockItemId">
-            <option :value="null">{{ t("model.materialPlaceholder") }}</option>
-            <option v-for="s in availableStock" :key="s.id" :value="s.id">{{ s.manufacturer_name }} {{ s.material }} {{ s.color_name }} — {{ Math.round(s.remaining) }}{{ s.technology === "filament" ? " g" : " ml" }}</option>
-          </select>
-          <button class="primary" :disabled="!printerId || selected.size === 0 || estimating" @click="runEstimate">
-            {{ estimating ? "…" : t("model.estimateBtn") }}
-          </button>
-          <button :disabled="selected.size === 0" @click="exportFiles">{{ t("model.exportBtn") }}</button>
-        </div>
-
-        <div v-if="estimate" style="margin-top: 0.8rem">
-          <p v-for="p in estimate.pieces" :key="p.fileId" class="small">
-            {{ p.relPath }} —
-            <span :class="p.fit === 'rentre' ? 'badge ok' : p.fit === 'rentre en tournant' ? 'badge warn' : p.fit === 'ne rentre pas' ? 'badge bad' : 'badge'">{{ tFit(p.fit) }}</span>
-            <span v-if="p.maxScale != null && p.maxScale < 1" class="muted"> {{ t("model.maxScale", { pct: Math.round(p.maxScale * 100) }) }}</span>
-          </p>
-          <p>
-            <strong>{{ estimate.estAmount ?? "?" }} {{ estimate.unit }}</strong>
-            <span v-if="estimate.estTimeMin"> · ~{{ estimate.estTimeMin }} min</span>
-            <span v-if="estimate.cost != null"> · {{ estimate.cost.toFixed(2) }} €</span>
-          </p>
-          <p v-if="estimate.stockWarning" class="badge bad">{{ t("estimate.stockWarning") }}</p>
-          <p class="small muted">{{ estimate.note }}</p>
-        </div>
-
-        <!-- Print queue -->
-        <div style="margin-top: 0.8rem; border-top: 1px solid var(--border); padding-top: 0.8rem" data-testid="queue-add">
-          <strong>{{ t("queue.addTitle") }}</strong>
-          <div style="display: flex; gap: 0.5rem; margin-top: 0.4rem; flex-wrap: wrap; align-items: center">
-            <select v-if="data.variants.length" v-model="queueVariant">
-              <option :value="null">{{ t("queue.anyVariant") }}</option>
-              <option v-for="v in data.variants" :key="v.id" :value="v.id">{{ v.name }}</option>
-            </select>
-            <input v-model="queueNote" maxlength="500" :placeholder="t('queue.notePlaceholder')" style="flex: 1; min-width: 200px" />
-            <button @click="addToQueue">{{ t("queue.addBtn") }}</button>
-            <NuxtLink v-if="queueMessage === t('queue.added')" to="/a-imprimer" class="small">{{ queueMessage }} →</NuxtLink>
-            <span v-else-if="queueMessage" class="small badge bad">{{ queueMessage }}</span>
-          </div>
-        </div>
-
-        <!-- “I printed this” -->
-        <div style="margin-top: 0.8rem; border-top: 1px solid var(--border); padding-top: 0.8rem">
-          <strong>{{ t("model.iPrintedThis") }}</strong>
-          <div style="display: flex; gap: 0.5rem; margin-top: 0.4rem; flex-wrap: wrap">
-            <select v-model="printForm.result">
-              <option value="reussi">{{ tResult("reussi") }}</option>
-              <option value="rate">{{ tResult("rate") }}</option>
-              <option value="a_refaire">{{ tResult("a_refaire") }}</option>
-            </select>
-            <input v-model="printForm.notes" :placeholder="t('model.notesPlaceholder')" style="flex: 1; min-width: 200px" />
-            <label class="small muted" style="display: flex; align-items: center; gap: 0.4rem">
-              {{ t("model.photoLabel") }}
-              <input type="file" accept="image/*" @change="photoFile = ($event.target as HTMLInputElement).files?.[0] ?? null" />
-            </label>
-            <button @click="recordPrint">{{ t("common.save") }}</button>
-          </div>
-        </div>
-      </div>
     </div>
 
-    <!-- Photos of successful prints -->
-    <div v-if="successPhotos.length" class="panel" data-testid="success-photos">
-      <h2 style="margin-top: 0">{{ t("model.successPhotos") }}</h2>
-      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.6rem">
-        <a v-for="p in successPhotos" :key="p.id" :href="`/api/prints/${p.id}/photo`" target="_blank" rel="noopener" style="display: block">
-          <img :src="`/api/prints/${p.id}/photo`" :alt="t('model.successPhotoAlt', { date: p.created_at.slice(0, 10) })" loading="lazy"
-               style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px" />
-          <span class="small muted">{{ p.created_at.slice(0, 10) }}<template v-if="p.printer_name"> · {{ p.printer_name }}</template></span>
-        </a>
-      </div>
-    </div>
+    <template v-else>
+      <div v-if="!data.prints.length" class="blank"><strong>{{ t("model.noPrints") }}</strong>{{ t("model.noPrintsHint") }}</div>
+      <template v-else>
+        <div v-if="successPhotos.length" class="results" data-testid="success-photos">
+          <a v-for="p in successPhotos" :key="p.id" :href="`/api/prints/${p.id}/photo`" target="_blank" rel="noopener">
+            <img :src="`/api/prints/${p.id}/photo`" :alt="t('model.successPhotoAlt', { date: p.created_at.slice(0, 10) })" loading="lazy" />
+            <span class="small muted">{{ p.created_at.slice(0, 10) }}<template v-if="p.printer_name">, {{ p.printer_name }}</template></span>
+          </a>
+        </div>
+        <div class="panel">
+          <table>
+            <thead><tr><th>{{ t("model.thDate") }}</th><th>{{ t("model.thPrinter") }}</th><th>{{ t("model.thResult") }}</th><th>{{ t("model.thMaterial") }}</th><th>{{ t("model.thCost") }}</th><th>{{ t("model.thNotes") }}</th></tr></thead>
+            <tbody>
+              <tr v-for="p in data.prints" :key="p.id">
+                <td>{{ p.created_at.slice(0, 10) }}</td><td>{{ p.printer_name ?? "—" }}</td>
+                <td><span class="badge" :class="p.result === 'reussi' ? 'ok' : p.result === 'rate' ? 'bad' : 'warn'">{{ tResult(p.result) }}</span></td>
+                <td>{{ p.est_amount ?? "?" }}</td><td>{{ p.cost != null ? p.cost.toFixed(2) + " €" : "—" }}</td><td class="muted small">{{ p.notes ?? "" }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </template>
 
-    <!-- Model history -->
-    <div v-if="data.prints.length" class="panel">
-      <h2 style="margin-top: 0">{{ t("model.printHistory") }}</h2>
-      <table>
-        <thead><tr><th>{{ t("model.thDate") }}</th><th>{{ t("model.thPrinter") }}</th><th>{{ t("model.thResult") }}</th><th>{{ t("model.thMaterial") }}</th><th>{{ t("model.thCost") }}</th><th>{{ t("model.thNotes") }}</th></tr></thead>
-        <tbody>
-          <tr v-for="p in data.prints" :key="p.id">
-            <td>{{ p.created_at.slice(0, 10) }}</td>
-            <td>{{ p.printer_name ?? "—" }}</td>
-            <td><span class="badge" :class="p.result === 'reussi' ? 'ok' : p.result === 'rate' ? 'bad' : 'warn'">{{ tResult(p.result) }}</span></td>
-            <td>{{ p.est_amount ?? "?" }}</td>
-            <td>{{ p.cost != null ? p.cost.toFixed(2) + " €" : "—" }}</td>
-            <td class="muted small">{{ p.notes ?? "" }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <section v-if="more.length && moreOf" class="more">
+      <h2><NuxtLink :to="{ path: '/', query: { [moreOf.key]: moreOf.value } }">{{ t("model.more", { name: moreOf.value }) }}</NuxtLink></h2>
+      <div><ModelCard v-for="m in more" :key="m.id" :model="(m as any)" :subtitle="moreOf.key === 'license' && !nobody(m.creator) ? m.creator : ''" /></div>
+    </section>
   </main>
-  <main v-else><p style="padding: 2rem">{{ t("common.loading") }}</p></main>
+  <main v-else><p class="muted">{{ t("common.loading") }}</p></main>
 </template>
 
 <style scoped>
-.top { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 1.8rem; margin-bottom: 1.4rem; align-items: start; }
-.top h1 { margin-top: 0; overflow-wrap: anywhere; }
-.facts { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; align-items: center; margin: 0 0 0.7rem; }
+.crumbs { display: flex; flex-wrap: wrap; margin-bottom: 1rem; }
+.crumbs a { color: var(--muted); }
+.crumbs a + a::before { content: "/"; margin: 0 0.5rem; opacity: 0.6; }
+.top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(19rem, 1fr); gap: 2.2rem; margin-bottom: 1.8rem; align-items: start; }
+.photo { display: grid; place-items: center; height: min(66vh, 680px); border-radius: 6px; overflow: hidden; }
+.photo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.film { display: flex; gap: 5px; margin-top: 0.6rem; overflow-x: auto; scrollbar-width: thin; padding: 3px; }
+.film button { padding: 0; border: 0; border-radius: 4px; width: 4rem; height: 4rem; flex: none; overflow: hidden; }
+.film img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.film .cube { background: var(--mat); color: var(--mat-text); font-weight: 650; }
+.film button[aria-pressed="true"] { outline: 3px solid var(--accent); }
+.facts h1 { margin: 0 0 0.3rem; }
+.who { display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; margin: 0 0 1.1rem; }
+.acts { display: flex; gap: 0.5rem; }
+.acts .primary { flex: 1; padding-block: 0.6rem; }
+.heart { display: flex; align-items: center; gap: 0.4rem; }
+.heart[aria-pressed="true"] { color: var(--accent); }
+dl { margin: 1.3rem 0 0; }
+dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }
+dt { color: var(--muted); }
+dd { margin: 0; font-weight: 600; }
+.fits { border-top: 1px solid var(--border); }
+.fits td { padding: 0.5rem 0.6rem 0.5rem 0; }
+.fits td:last-child { text-align: right; padding-right: 0; }
+.ok { color: var(--ok); } .bad { color: var(--bad); }
+.tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.tags:empty { display: none; }
+.about { white-space: pre-line; max-width: 65ch; }
+.marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1.2rem; margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--border); }
+.marks label { display: flex; gap: 0.4rem; align-items: center; }
+.marks button { margin-left: auto; }
+.edit { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; margin-top: 0.9rem; }
+.edit label { display: grid; gap: 0.2rem; font-size: 0.86rem; color: var(--muted); }
+.edit .wide { grid-column: 1 / -1; }
+.under { margin-bottom: 0.9rem; flex-wrap: wrap; }
+.row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.grow { flex: 1; min-width: 200px; }
+.block { margin-top: 1.1rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.block h2 { margin-top: 0; font-size: 1.05rem; }
+.big { display: flex; gap: 1.4rem; font-size: 1.35rem; margin: 0 0 0.6rem; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.7rem; }
 .tabs button { color: var(--muted); padding: 0.3rem 0.75rem; }
-.tabs button[aria-pressed="true"], .actions button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); border-color: transparent; font-weight: 600; }
-.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.6rem; }
-.photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
-.edit { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
-.summary { display: flex; flex-wrap: wrap; gap: 0.6rem 1.8rem; margin: 1rem 0 0.6rem; }
-.summary dt { font-size: 0.8rem; color: var(--muted); }
-.summary dd { margin: 0; font-size: 1.2rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.fits td { padding: 0.35rem 0.6rem 0.35rem 0; }
-.actions { display: flex; gap: 0.8rem; align-items: center; }
-.jump { padding: 0.45rem 0.9rem; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+.tabs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); border-color: transparent; font-weight: 600; }
 .left { margin: 0 0 0.8rem; padding-left: 1.1rem; overflow-wrap: anywhere; }
-.scroll { overflow: auto; max-height: 32rem; }
+.scroll { overflow: auto; max-height: 34rem; }
 .name { overflow-wrap: anywhere; min-width: 12rem; }
 .row-actions { white-space: nowrap; text-align: right; }
 tr.on { background: var(--accent-soft); }
 tr.off .name { opacity: 0.5; text-decoration: line-through; }
-@media (max-width: 900px) { .top { grid-template-columns: minmax(0, 1fr); } }
+.results { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
+.results img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; display: block; }
+.more { margin-top: 2.4rem; }
+.more > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem; }
+@media (max-width: 1050px) { .top { grid-template-columns: minmax(0, 1fr); gap: 1.3rem; } .photo { height: 52vh; } }
+@media (max-width: 900px) { .more > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } .edit { grid-template-columns: 1fr; } }
 </style>

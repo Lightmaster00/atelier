@@ -92,7 +92,7 @@ async function uploadGcode(files: FileList | null) {
               <a v-if="p.photo_path" :href="`/api/prints/${p.id}/photo`" target="_blank" rel="noopener">
                 <img :src="`/api/prints/${p.id}/photo`" alt="photo" style="height: 42px; border-radius: 6px" loading="lazy" />
               </a>
-              <button v-else class="small" @click="pickPhoto(p.id)">📷</button>
+              <button v-else class="small" @click="pickPhoto(p.id)">{{ t("history.thPhoto") }}</button>
             </td>
             <td>{{ p.created_at.slice(0, 16) }}</td>
             <td><NuxtLink v-if="p.model_id && p.model_name" :to="`/models/${p.model_id}`">{{ p.model_name }}</NuxtLink><span v-else class="muted">—</span></td>

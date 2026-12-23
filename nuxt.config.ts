@@ -4,6 +4,7 @@ import pkg from './package.json'
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
+  css: ['@fontsource-variable/encode-sans/wdth.css', '~/assets/atelier.css'],
   app: { head: { title: 'Atelier', meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }] } },
   nitro: {
     // Documented REST API (OpenAPI 3.1) from V1: spec generated at /_openapi.json.

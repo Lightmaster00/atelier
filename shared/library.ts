@@ -187,5 +187,11 @@ export function buildFilter(query: Record<string, unknown>): { where: string; pa
   if (get("meshes")) where.push("m.mesh_count > 0")
   if (get("nsfw") === "hide") where.push("m.nsfw = 0")
 
-  return { where: where.join(" AND "), params, order: get("sort") === "random" ? shuffled(get("seed")) : SORTS[get("sort")] ?? SORTS.name! }
+  let order = get("sort") === "random" ? shuffled(get("seed")) : SORTS[get("sort")] ?? SORTS.name!
+  // A search shows the names that match before the creators and collections that do.
+  if (get("q") && !get("sort")) {
+    const text = get("q").replaceAll("\0", "").slice(0, 100).replace(/[\\%_]/g, "\\$&").replaceAll("'", "''")
+    order = `m.name LIKE '${text}%' ESCAPE '\\' DESC, m.name LIKE '%${text}%' ESCAPE '\\' DESC, ${order}`
+  }
+  return { where: where.join(" AND "), params, order }
 }

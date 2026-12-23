@@ -129,6 +129,7 @@ test("search: several words, tags, special characters", () => {
   assert.deepEqual(search({ q: "gambody pikachu" }), ["Pikachu"])
   assert.deepEqual(search({ q: "souris" }), ["Pikachu"])
   assert.deepEqual(search({ q: "na" }), ["Nami"])
+  assert.equal(search({ q: "O'Neil 100%_\\" }).length, 0)
   for (const q of ['"', "a-b OR (", "%", "NEAR(", "'; DROP"]) assert.doesNotThrow(() => search({ q }))
   assert.deepEqual(search({ q: "%" }), [])
   assert.deepEqual(search({ creator: "__none__" }), ["Pikachu"])

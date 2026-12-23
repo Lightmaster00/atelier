@@ -2,7 +2,6 @@
 /** Entrance of the library: licenses sorted by family, or creators. Original creations are sorted by creator. */
 interface Group { value: string; label: string | null; count: number; universe: string; cover: string | null; drawing: string | null }
 const props = defineProps<{ by: "license" | "creator"; category: string; nsfw: boolean }>()
-const emit = defineEmits<{ categories: [list: Array<{ value: string; count: number }>] }>()
 const { t } = useI18n()
 const NONE = "__none__"
 const FIRST = 12
@@ -26,7 +25,6 @@ async function load() {
     if (mine !== request) return
     main.value = a.groups
     originals.value = b?.groups ?? []
-    emit("categories", a.categories)
   } catch (err: any) {
     if (mine === request) error.value = t("common.failed", { msg: err.statusMessage ?? err.message })
   } finally {
@@ -58,7 +56,7 @@ function flip(key: string) {
 <template>
   <p v-if="error" class="panel bad">{{ error }}</p>
   <p v-else-if="loading && !main.length" class="muted">{{ t("common.loading") }}</p>
-  <p v-else-if="!main.length" class="panel muted">{{ t("index.empty") }}</p>
+  <div v-else-if="!main.length" class="blank">{{ t("index.empty") }}</div>
   <nav v-if="sections.length > 1" class="jump" :aria-label="t('browse.byLicense')">
     <a v-for="s in sections" :key="s.key" :href="`#${s.key}`">{{ s.title }} <span class="muted">{{ s.total.toLocaleString() }}</span></a>
   </nav>
@@ -74,11 +72,12 @@ function flip(key: string) {
 </template>
 
 <style scoped>
-.jump { display: flex; gap: 0.3rem 1.1rem; flex-wrap: wrap; margin: 0 0 0.4rem; font-size: 0.9rem; }
-.jump a { padding: 0.25rem 0; }
-.family { scroll-margin-top: 4.5rem; }
-.family header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 1.6rem 0 0.7rem; }
-.family h2 { margin: 0; font-size: 1.2rem; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.9rem; }
-@media (max-width: 820px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; } }
+.jump { display: flex; gap: 0.2rem 1.2rem; flex-wrap: wrap; margin: 0 0 0.4rem; }
+.jump a { padding: 0.2rem 0; }
+.jump .muted { font-variant-numeric: tabular-nums; }
+.family { scroll-margin-top: 1rem; }
+.family header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 1.7rem 0 0.7rem; }
+.family h2 { margin: 0; font-size: 1.3rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.8rem; }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; } }
 </style>

@@ -6,16 +6,15 @@ defineProps<{ to: RouteLocationRaw; label: string; count: number; cover?: string
 <template>
   <NuxtLink :to="to" class="tile">
     <ModelPicture :cover="cover" :drawing="drawing" />
-    <span class="caption"><strong>{{ label }}</strong><span class="muted">{{ count.toLocaleString() }}</span></span>
+    <span class="caption"><strong>{{ label }}</strong><span class="num">{{ count.toLocaleString() }}</span></span>
   </NuxtLink>
 </template>
 
 <style scoped>
-.tile { display: block; color: inherit; text-decoration: none; border-radius: 8px; overflow: hidden; background: var(--panel); border: 1px solid var(--border); }
-.tile:hover { border-color: var(--accent); }
-.tile :deep(.picture) { aspect-ratio: 4 / 3; }
-.tile :deep(img) { object-position: 50% 20%; }
-.caption { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.55rem 0.7rem; align-items: baseline; }
+.tile { display: block; color: inherit; text-decoration: none; border-radius: 4px; overflow: hidden; background: var(--panel); }
+.tile:hover { text-decoration: none; outline: 2px solid var(--accent); }
+.tile :deep(.picture) { aspect-ratio: 5 / 4; }
+.caption { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.5rem 0.65rem; align-items: baseline; }
 .caption strong { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.caption .muted { font-variant-numeric: tabular-nums; font-size: 0.85rem; }
+.caption .num { color: var(--muted); font-size: 0.88rem; }
 </style>
