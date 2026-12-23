@@ -69,6 +69,9 @@ test("creators read in names and collections", () => {
   assert.equal(rules.creatorFromText(L("Spock", { collection: "03 - Gambody" }), known), "Gambody")
   assert.equal(rules.creatorFromText(L("3DMomoji - Narmaya SFW"), known), "3DMomoji")
   assert.equal(rules.creatorFromText(L("Wicked Witch"), known), null)
+  assert.equal(rules.creatorFromText(L("Cleopatra CA3D"), [...known, "CA3D Studios"]), "CA3D Studios")
+  assert.equal(rules.creatorFromText(L("Do3D Crane Gauntlet"), [...known, "Do3D"]), "Do3D")
+  assert.equal(rules.creatorFromText(L("MammothFactory Hoard"), [...known, "Mammoth Factory"]), "Mammoth Factory")
   const many = [...Array(6)].map((_, i) => ({ name: `Hero ${i} - Sanix`, license: "Marvel" }))
   assert.deepEqual(rules.recurringCreators([...many, ...many.map((m) => ({ name: m.name.replace("Sanix", "Marvel"), license: "Marvel" }))]), ["Sanix"])
 })
@@ -84,6 +87,23 @@ test("search results: model pages of known sites only", () => {
   assert.deepEqual([r?.title, r?.creator, r?.site], ["Pug", "Alice", "Printables"])
   assert.equal(rules.fromSearchResult({ url: "https://www.gambody.com/3d-models/chun-li", title: "Chun-Li" })?.creator, "Gambody")
   for (const url of ["https://evil.com/cults3d.com/x", "https://cults3d.com.evil.com/abcd", "https://cults3d.com/en/search?q=x", "https://www.printables.com/", "javascript:alert(1)"]) assert.equal(rules.fromSearchResult({ url, title: "x" }), null, url)
+})
+
+test("real search engine answers", () => {
+  const read = (url: string, title: string, content = "") => rules.fromSearchResult({ url, title, content })
+  const show = (r: any) => r && [r.title, r.creator]
+  assert.deepEqual(show(read("https://cults3d.com/en/3d-model/art/knitted-kakashi", "Knitted Kakashi・ STL File for 3D printing・Cults", "Download this STL Model for 3D printer made by Papermoon3d. Design also available in 3MF.")), ["Knitted Kakashi", "Papermoon3d"])
+  assert.deepEqual(show(read("https://makerworld.com/en/models/1556158-tree-sentinel-elden-ring-inspired", "Tree Sentinel Elden Ring Inspired - Free 3D Print Model - MakerWorld", "Download this free 3D print file designed by FlmanCreates. “The living rampart”")), ["Tree Sentinel Elden Ring Inspired", "FlmanCreates"])
+  assert.deepEqual(show(read("https://www.myminifactory.com/object/3d-print-at-rex-jurassic-wars-81161", "3D Printable AT-REX - Jurassic Wars by Quentin Machiels")), ["AT-REX - Jurassic Wars", "Quentin Machiels"])
+  assert.deepEqual(show(read("https://thangs.com/designer/Fotis%20Mint/3d-model/Darth%20Sidious%20Bust-961313", "Darth Sidious Bust (Pre-Supported) - 3D model by Fotis Mint on ...")), ["Darth Sidious Bust (Pre-Supported)", "Fotis Mint"])
+  assert.deepEqual(show(read("https://www.cgtrader.com/3d-print-models/miniatures/figurines/lucca-chrono-trigger-f48d72be", "Lucca - Chrono Trigger | 3D Print Model - CGTrader")), ["Lucca - Chrono Trigger", undefined])
+  assert.equal(read("https://www.printables.com/model/478792-at-rex-jurassic-wars/related", "AT-REX - Jurassic Wars by Kiou | Download free STL model")?.url, "https://www.printables.com/model/478792-at-rex-jurassic-wars")
+  // Lists, profiles, and the prints of someone who is not the artist.
+  for (const url of ["https://cults3d.com/en/tags/maelle", "https://cults3d.com/en/users/CarlosE/3d-models", "https://cults3d.com/en/design-collections/Moustache-Minis/rg-company-heroes", "https://makerworld.com/en/search/models?keyword=kakashi", "https://makerworld.com/en/collections/5068060-chrono-trigger", "https://www.printables.com/tag/kakashi", "https://www.cgtrader.com/3d-print-models/boba-fett", "https://www.myminifactory.com/prints/3d-print-at-rex-jurassic-wars-12550", "https://carlosedu.gumroad.com/"]) assert.equal(read(url, "x"), null, url)
+  // Renamed or translated since: the address still carries the name of the folder.
+  const walker = read("https://cults3d.com/en/3d-model/game/printable-fully-articulated-atst-walker-with-instructions", "Star Wars ATST Walker - Ready to print - with instructions - Cults3D", "Download this STL Model for 3D printer made by mochiczuki. The model you can see")!
+  const folder = L("Printable Fully Articulated Atst Walker with Instructions", { license: "Star Wars" })
+  assert.equal(rules.certain(folder, rules.rank(folder, [walker]))?.creator, "mochiczuki")
 })
 
 test("preview cards and robots.txt", () => {
