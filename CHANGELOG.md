@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- The version returned by `/api/health` and the API description is the real one (0.4.0 answered “0.3.0”).
 - **Unraid template**: a single “3D folder” path (the folder that contains `parts`) replaces the separate library, arrival and sliced-files paths. With separate paths, the container could not see `a-identifier`, and filing a model copied it instead of moving it. Already installed: replace the “Library (parts)” path by one path, container side `/data/library`, host side the folder that contains `parts`.
 
 ## 0.4.0 — December 23, 2026

@@ -1,4 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import pkg from './package.json'
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
@@ -13,7 +15,7 @@ export default defineNuxtConfig({
       meta: {
         title: 'Atelier — API',
         description: "Self-hosted 3D library: models, materials, printers, history.",
-        version: '0.3.0',
+        version: pkg.version,
       },
       ui: { scalar: false, swagger: false },
     },
