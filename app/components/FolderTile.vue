@@ -11,7 +11,7 @@ defineProps<{ to: RouteLocationRaw; label: string; count: number; cover?: string
 </template>
 
 <style scoped>
-.tile { display: block; color: inherit; text-decoration: none; border-radius: 4px; overflow: hidden; background: var(--panel); }
+.tile { display: block; color: inherit; text-decoration: none; border-radius: var(--r-m); overflow: hidden; background: var(--panel); }
 .tile:hover { text-decoration: none; outline: 2px solid var(--accent); }
 .tile :deep(.picture) { aspect-ratio: 5 / 4; }
 .caption { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.5rem 0.65rem; align-items: baseline; }

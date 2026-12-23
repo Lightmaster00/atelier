@@ -263,7 +263,7 @@ async function recordPrint() {
     <div class="top">
       <section class="show">
         <AssemblyViewer v-if="stage === '3d'" v-model:hidden="hidden" v-model:picked="picked" :parts="viewerParts" :pending="pending" :up="data.up" @stand="standUp" />
-        <a v-else class="photo mat" :href="fileUrl(imageFiles[photo]!)" target="_blank" rel="noopener"><img :src="fileUrl(imageFiles[photo]!)" :alt="imageFiles[photo]!.rel_path" /></a>
+        <a v-else class="photo scene" :href="fileUrl(imageFiles[photo]!)" target="_blank" rel="noopener"><img :src="fileUrl(imageFiles[photo]!)" :alt="imageFiles[photo]!.rel_path" /></a>
         <div v-if="imageFiles.length" class="film">
           <button v-if="parts.length" :aria-pressed="stage === '3d'" class="cube" @click="stage = '3d'">{{ t("model.stage3d") }}</button>
           <button v-for="(f, i) in imageFiles.slice(0, 24)" :key="f.id" :aria-pressed="stage === 'photos' && photo === i" :aria-label="t('peek.photo', { n: i + 1 })" @click="stage = 'photos'; photo = i"><img :src="fileUrl(f)" alt="" loading="lazy" /></button>
@@ -455,12 +455,12 @@ async function recordPrint() {
 .crumbs a { color: var(--muted); }
 .crumbs a + a::before { content: "/"; margin: 0 0.5rem; opacity: 0.6; }
 .top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(19rem, 1fr); gap: 2.2rem; margin-bottom: 1.8rem; align-items: start; }
-.photo { display: grid; place-items: center; height: min(66vh, 680px); border-radius: 6px; overflow: hidden; }
+.photo { display: grid; place-items: center; height: min(66vh, 680px); border-radius: var(--r-l); overflow: hidden; }
 .photo img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .film { display: flex; gap: 5px; margin-top: 0.6rem; overflow-x: auto; scrollbar-width: thin; padding: 3px; }
-.film button { padding: 0; border: 0; border-radius: 4px; width: 4rem; height: 4rem; flex: none; overflow: hidden; }
+.film button { padding: 0; border: 0; border-radius: var(--r-m); width: 4rem; height: 4rem; flex: none; overflow: hidden; }
 .film img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.film .cube { background: var(--mat); color: var(--mat-text); font-weight: 650; }
+.film .cube { background: var(--scene); color: var(--scene-text); font-weight: 650; }
 .film button[aria-pressed="true"] { outline: 3px solid var(--accent); }
 .facts h1 { margin: 0 0 0.3rem; }
 .who { display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; margin: 0 0 1.1rem; }
@@ -501,7 +501,7 @@ dd { margin: 0; font-weight: 600; }
 tr.on { background: var(--accent-soft); }
 tr.off .name { opacity: 0.5; text-decoration: line-through; }
 .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
-.results img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; display: block; }
+.results img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-m); display: block; }
 .more { margin-top: 2.4rem; }
 .more > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem; }
 @media (max-width: 1050px) { .top { grid-template-columns: minmax(0, 1fr); gap: 1.3rem; } .photo { height: 52vh; } }

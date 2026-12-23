@@ -131,7 +131,7 @@ h2 { margin: 0; font-size: 1.3rem; } h2 + p { margin: 0.1rem 0 0.7rem; }
 h3 { font-size: 0.95rem; margin: 1rem 0 0.3rem; }
 dl { margin: 0; } dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-top: 1px solid var(--border); } dt { color: var(--muted); } dd { margin: 0; font-weight: 560; white-space: nowrap; }
 ul { list-style: none; margin: 0; padding: 0; } li { display: flex; align-items: center; gap: 0.6rem; } li button { margin-left: auto; }
-.preset { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; } .preset input { flex: 1; min-width: 6.5rem; }
+.preset { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; } .preset input { flex: 1; min-width: 7.5rem; } .preset input:first-child { flex-basis: 100%; }
 .gone { margin: 0.8rem 0 0 -0.6rem; } .gone:hover { color: var(--bad); }
 .add { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.8rem; } .add label { display: grid; gap: 0.2rem; font-size: 0.86rem; color: var(--muted); } .wide { grid-column: 1 / -1; } .add label.wide { max-width: 26rem; }
 @media (max-width: 600px) { .machines article { grid-template-columns: 1fr; } }

@@ -339,9 +339,9 @@ async function applyBulk() {
 .peeking .split { grid-template-columns: minmax(0, 1fr) 21.5rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1.4rem 1.1rem; }
 .cards.dense { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 0.9rem 0.7rem; font-size: 0.88rem; }
-.rows { background: var(--panel); border-radius: 6px; }
+.rows { background: var(--panel); border-radius: var(--r-l); }
 .rows .thumb { width: 3.4rem; padding: 0.25rem 0.6rem; }
-.rows .thumb .picture { border-radius: 3px; }
+.rows .thumb .picture { border-radius: var(--r-s); }
 .rows a { color: var(--text); font-weight: 600; }
 .rows tr.open { background: var(--accent-soft); }
 .r { text-align: right; }

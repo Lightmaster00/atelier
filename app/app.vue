@@ -64,13 +64,13 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
 <template>
   <NuxtPage v-if="bare" />
   <div v-else id="shell">
-    <header class="phone mat ruled along">
+    <header class="phone">
       <button :aria-label="t('nav.main')" :aria-expanded="drawer" @click="drawer = !drawer"><AppIcon name="menu" :size="22" /></button>
       <NuxtLink to="/" class="brand">Atelier</NuxtLink>
       <button :aria-label="t('palette.open')" @click="palette = true"><AppIcon name="find" :size="22" /></button>
     </header>
     <div v-if="drawer" class="veil" @click="drawer = false" />
-    <aside id="side" class="mat ruled" :class="{ open: drawer }">
+    <aside id="side" class="rail" :class="{ open: drawer }">
       <NuxtLink to="/" class="brand wide">Atelier</NuxtLink>
       <button class="seek" @click="palette = true"><AppIcon name="find" :size="16" /> {{ t("palette.open") }} <kbd>⌘K</kbd></button>
       <nav :aria-label="t('nav.main')">
@@ -106,36 +106,36 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
 
 <style scoped>
 #shell { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; }
-#side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; overflow-y: auto; padding: 1.2rem 1.35rem 0.8rem 0.8rem; scrollbar-width: thin; scrollbar-color: var(--mat-line-strong) transparent; }
-.brand { color: var(--mat-text); font-weight: 720; font-stretch: 118%; font-size: 1.45rem; letter-spacing: -0.01em; }
+#side { position: sticky; top: var(--rail-gap); height: calc(100vh - 2 * var(--rail-gap)); margin: var(--rail-gap) 0 var(--rail-gap) var(--rail-gap); border-radius: var(--rail-r); background: var(--rail); color: var(--rail-text); display: flex; flex-direction: column; overflow-y: auto; padding: 1.2rem 0.8rem 0.8rem; scrollbar-width: thin; scrollbar-color: var(--rail-on) transparent; }
+.brand { color: var(--rail-text); font-weight: 750; font-size: 1.35rem; letter-spacing: -0.035em; }
 .brand:hover { text-decoration: none; }
-.brand.wide { padding: 0 0.6rem 1rem; }
-.seek { display: flex; align-items: center; gap: 0.55rem; background: var(--mat-deep); border: 0; color: var(--mat-muted); text-align: left; margin-bottom: 1rem; }
-.seek:hover { color: var(--mat-text); }
+.brand.wide { padding: 0 0.7rem 1rem; }
+.seek { display: flex; align-items: center; gap: 0.55rem; background: var(--rail-field); border: 0; color: var(--rail-muted); text-align: left; margin-bottom: 1rem; }
+.seek:hover { color: var(--rail-text); }
 kbd { margin-left: auto; font: inherit; font-size: 0.78rem; }
 .group { margin-bottom: 1rem; }
-.group p { margin: 0 0 0.25rem; padding: 0 0.6rem; font-size: 0.82rem; color: var(--mat-muted); }
-nav a, .foot a { position: relative; display: flex; align-items: center; gap: 0.65rem; padding: 0.42rem 0.6rem; border-radius: 4px; color: var(--mat-text); }
-nav a:hover, .foot a:hover { background: rgb(255 255 255 / 0.07); text-decoration: none; }
-nav a .num { margin-left: auto; color: var(--mat-muted); font-size: 0.84rem; }
-.sub { padding-block: 0.28rem; padding-left: 2.45rem; font-size: 0.92rem; color: var(--mat-muted); }
-.on { background: rgb(0 0 0 / 0.22); font-weight: 600; color: var(--mat-text); }
-.on::before { content: ""; position: absolute; left: 0; top: 0.4rem; bottom: 0.4rem; width: 3px; background: var(--mark); }
+.group p { margin: 0 0 0.25rem; padding: 0 0.7rem; font-size: 0.82rem; color: var(--rail-muted); }
+nav a, .foot a { position: relative; display: flex; align-items: center; gap: 0.65rem; padding: 0.45rem 0.7rem; border-radius: var(--r-b); color: var(--rail-text); }
+nav a:hover, .foot a:hover { background: var(--rail-hover); text-decoration: none; }
+nav a .num { margin-left: auto; color: var(--rail-muted); font-size: 0.84rem; }
+.sub { padding-block: 0.28rem; padding-left: 2.45rem; font-size: 0.92rem; color: var(--rail-muted); }
+nav a.on, .foot a.on { background: var(--rail-on); color: var(--rail-on-text); font-weight: 600; }
+nav a.on .num { color: inherit; opacity: 0.75; }
 .foot { margin-top: auto; padding-top: 0.8rem; }
 .tools { display: flex; align-items: center; margin-top: 0.3rem; }
-.tools button, .phone button { background: none; border: 0; color: var(--mat-muted); padding: 0.4rem 0.6rem; font-size: 0.9rem; }
-.tools button:hover { color: var(--mat-text); }
+.tools button, .phone button { background: none; border: 0; color: var(--rail-muted); padding: 0.4rem 0.6rem; font-size: 0.9rem; }
+.tools button:hover { color: var(--rail-text); }
 .tools svg { display: block; }
 .out { margin-left: auto; }
 .phone { display: none; }
 @media (max-width: 900px) {
   #shell { display: block; }
-  .phone { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20; padding: 0.4rem 0.3rem; }
-  .phone .brand { font-size: 1.2rem; }
-  .phone button { color: var(--mat-text); padding: 0.6rem; }
-  #side { position: fixed; z-index: 40; left: 0; width: min(18rem, 84vw); transform: translateX(-102%); visibility: hidden; transition: transform 0.18s ease-out, visibility 0.18s; }
+  .phone { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20; padding: 0.3rem; background: var(--bg); }
+  .phone .brand { font-size: 1.2rem; color: var(--text); }
+  .phone button { color: var(--text); padding: 0.6rem; }
+  #side { position: fixed; z-index: 40; left: 0; top: 0; height: 100dvh; margin: 0; border-radius: 0 var(--rail-r) var(--rail-r) 0; width: min(18rem, 84vw); transform: translateX(-102%); visibility: hidden; transition: transform 0.18s ease-out, visibility 0.18s; }
   #side.open { transform: none; visibility: visible; }
-  .veil { position: fixed; inset: 0; z-index: 30; background: rgb(10 25 20 / 0.5); }
+  .veil { position: fixed; inset: 0; z-index: 30; background: var(--veil); }
 }
 @media (prefers-reduced-motion: reduce) { #side { transition: none; } }
 </style>

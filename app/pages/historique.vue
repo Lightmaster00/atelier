@@ -90,7 +90,7 @@ async function uploadGcode(files: FileList | null) {
           <tr v-for="p in prints" :key="p.id">
             <td style="white-space: nowrap">
               <a v-if="p.photo_path" :href="`/api/prints/${p.id}/photo`" target="_blank" rel="noopener">
-                <img :src="`/api/prints/${p.id}/photo`" alt="photo" style="height: 42px; border-radius: 6px" loading="lazy" />
+                <img :src="`/api/prints/${p.id}/photo`" alt="photo" style="height: 42px; border-radius: var(--r-l)" loading="lazy" />
               </a>
               <button v-else class="small" @click="pickPhoto(p.id)">{{ t("history.thPhoto") }}</button>
             </td>

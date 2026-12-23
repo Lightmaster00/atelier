@@ -76,14 +76,14 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-dialog { width: min(40rem, calc(100vw - 1.6rem)); margin: 10vh auto auto; padding: 0; border: 0; border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 24px 60px rgb(8 28 22 / 0.35); }
-dialog::backdrop { background: rgb(10 25 20 / 0.5); }
+dialog { width: min(40rem, calc(100vw - 1.6rem)); margin: 10vh auto auto; padding: 0; border: 0; border-radius: var(--r-l); background: var(--panel); color: var(--text); box-shadow: 0 24px 60px rgb(0 0 0 / 0.28); }
+dialog::backdrop { background: var(--veil); }
 input { width: 100%; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 1rem 1.1rem; font-size: 1.1rem; background: none; outline: none; }
 #hits { max-height: 60vh; overflow-y: auto; padding: 0.5rem; }
 section p { margin: 0.5rem 0.6rem 0.2rem; font-size: 0.82rem; color: var(--muted); }
 section button { display: flex; align-items: center; gap: 0.7rem; width: 100%; border: 0; background: none; text-align: left; padding: 0.45rem 0.6rem; }
 section button[aria-selected="true"] { background: var(--accent-soft); }
 section button .muted { margin-left: auto; white-space: nowrap; }
-section .picture { width: 2.2rem; border-radius: 3px; flex: none; }
+section .picture { width: 2.2rem; border-radius: var(--r-s); flex: none; }
 .none { padding: 0.6rem; color: var(--muted); }
 </style>

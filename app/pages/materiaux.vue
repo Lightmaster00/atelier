@@ -130,13 +130,13 @@ const unit = computed(() => (tab.value === "filament" ? "g" : "ml"))
 .head h1, .head h2 { margin: 0; }
 .second { margin-top: 2.2rem; }
 .stock { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr)); gap: 0.8rem; }
-.stock li { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr); gap: 1.1rem; background: var(--panel); border-radius: 6px; padding: 1rem; }
+.stock li { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr); gap: 1.1rem; background: var(--panel); border-radius: var(--r-l); padding: 1rem; }
 .stock li.here { outline: 3px solid var(--accent); }
 .stock li > div { display: grid; gap: 0.22rem; }
 .disc { width: 6.2rem; aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--border); }
 .disc.filament { background: radial-gradient(circle, var(--panel) 0 17%, var(--muted) 17.5% 19%, var(--panel-2) 19.5% 30%, var(--c) 30.5% 88%, var(--panel-2) 88.5%); }
 .disc.resine { border-radius: 14% 14% 8% 8%; background: linear-gradient(var(--panel-2) 0 22%, var(--c) 22.5%); }
-.gauge { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 0.4rem; }
+.gauge { height: 6px; background: var(--panel-2); border-radius: var(--r-s); overflow: hidden; margin-top: 0.4rem; }
 .gauge i { display: block; height: 100%; background: var(--accent); }
 .gauge .low { background: var(--bad); }
 .acts { display: flex; align-items: center; gap: 0.7rem; margin-top: 0.5rem; }
