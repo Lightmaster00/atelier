@@ -3,8 +3,8 @@ import type { Dirent } from "node:fs"
 import path from "node:path"
 import { createHash } from "node:crypto"
 import { getDb } from "../shared/db"
+import { PARSEABLE_MESH_EXTS } from "../shared/geometry"
 import { indexModel, setTags, UNKNOWN_CREATOR } from "../shared/library"
-import { parseMesh, PARSEABLE_MESH_EXTS } from "../shared/geometry"
 import { config } from "./config"
 import { writeMeta } from "./meta"
 import { buildDictionary, extractFromFolderName, readInfoNfo } from "./licenses"
@@ -98,17 +98,18 @@ async function scan(): Promise<ScanStats> {
       license = excluded.license, character_name = excluded.character_name, type = excluded.type,
       completeness = excluded.completeness, nsfw = excluded.nsfw, description = excluded.description,
       source_url = excluded.source_url, total_size = excluded.total_size, mesh_count = excluded.mesh_count,
+      render = CASE WHEN signature IS excluded.signature THEN render ELSE NULL END,
       signature = excluded.signature, missing_since = NULL, updated_at = datetime('now')
   `)
   const getModelId = db.prepare("SELECT id FROM models WHERE path = ?")
   const listVariants = db.prepare("SELECT id, name FROM variants WHERE model_id = ?")
   const insertVariant = db.prepare("INSERT INTO variants (model_id, name, kind) VALUES (?, ?, ?)")
   const deleteVariant = db.prepare("DELETE FROM variants WHERE id = ?")
-  const previousFiles = db.prepare("SELECT rel_path, size, bbox_json, volume_mm3, geometry_done FROM model_files WHERE model_id = ?")
+  const previousFiles = db.prepare("SELECT rel_path, size, bbox_json, volume_mm3, geometry_done, preview FROM model_files WHERE model_id = ?")
   const deleteFiles = db.prepare("DELETE FROM model_files WHERE model_id = ?")
   const insertFile = db.prepare(
-    `INSERT INTO model_files (model_id, variant_id, rel_path, ext, size, is_image, bbox_json, volume_mm3, geometry_done)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO model_files (model_id, variant_id, rel_path, ext, size, is_image, bbox_json, volume_mm3, geometry_done, preview)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
 
   function read(dir: string): Dirent[] | null {
@@ -207,7 +208,7 @@ async function scan(): Promise<ScanStats> {
       }
 
       // Known dimensions are kept as long as the file size has not changed.
-      type Previous = { rel_path: string; size: number; bbox_json: string | null; volume_mm3: number | null; geometry_done: number }
+      type Previous = { rel_path: string; size: number; bbox_json: string | null; volume_mm3: number | null; geometry_done: number; preview: string | null }
       const previous = new Map((previousFiles.all(id) as Previous[]).map((r) => [r.rel_path, r]))
       deleteFiles.run(id)
       for (const f of files) {
@@ -215,7 +216,7 @@ async function scan(): Promise<ScanStats> {
         const old = previous.get(f.rel)
         const kept = old && old.size === f.size ? old : null
         insertFile.run(id, variantIds.get(top) ?? null, f.rel, f.ext, f.size, IMAGE_EXTS.has(f.ext) ? 1 : 0,
-          kept?.bbox_json ?? null, kept?.volume_mm3 ?? null, kept?.geometry_done ?? 0)
+          kept?.bbox_json ?? null, kept?.volume_mm3 ?? null, kept?.geometry_done ?? (PARSEABLE_MESH_EXTS.has(f.ext) && f.size > 0 ? 0 : 1), kept?.preview ?? null)
       }
       setTags(db, id, meta.tags ?? [])
       indexModel(db, id)
@@ -284,45 +285,4 @@ async function suggestLicenses(candidates: Array<{ path: string; name: string }>
     }
   }
   if (suggested > 0) console.log(`[robot] AI: ${suggested} license suggestion(s)`)
-}
-
-const MAX_MESH_SIZE = 500 * 1024 * 1024
-
-/**
- * Reads the dimensions and volume of meshes not measured yet, for at most
- * `budgetMs`. Models of the print queue go first. Returns the number left.
- */
-export async function computeGeometry(budgetMs: number): Promise<{ done: number; left: number }> {
-  const db = getDb()
-  const exts = [...PARSEABLE_MESH_EXTS]
-  const pending = `f.geometry_done = 0 AND f.size > 0 AND f.size < ${MAX_MESH_SIZE} AND m.missing_since IS NULL
-                   AND f.ext IN (${exts.map(() => "?").join(",")})`
-  const next = db.prepare(
-    `SELECT f.id, f.rel_path, f.ext, m.path FROM model_files f JOIN models m ON m.id = f.model_id
-     WHERE ${pending} ORDER BY EXISTS (SELECT 1 FROM print_queue q WHERE q.model_id = m.id) DESC, f.id LIMIT 50`,
-  )
-  const save = db.prepare("UPDATE model_files SET bbox_json = ?, volume_mm3 = ?, geometry_done = 1 WHERE id = ?")
-  const until = Date.now() + budgetMs
-  let done = 0
-  while (Date.now() < until) {
-    const batch = next.all(...exts) as Array<{ id: number; rel_path: string; ext: string; path: string }>
-    if (batch.length === 0) break
-    for (const f of batch) {
-      if (Date.now() >= until) break
-      let bbox: string | null = null
-      let volume: number | null = null
-      try {
-        const info = parseMesh(f.ext, readFileSync(path.join(f.path, f.rel_path)))
-        if (info) {
-          volume = Math.round(info.volumeMm3)
-          bbox = JSON.stringify({ ...info, volumeMm3: volume })
-        }
-      } catch { /* unreadable mesh: marked done, retried when its size changes */ }
-      save.run(bbox, volume, f.id)
-      done++
-      await breathe()
-    }
-  }
-  const { n } = db.prepare(`SELECT COUNT(*) AS n FROM model_files f JOIN models m ON m.id = f.model_id WHERE ${pending}`).get(...exts) as { n: number }
-  return { done, left: n }
 }

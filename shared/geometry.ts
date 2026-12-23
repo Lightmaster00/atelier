@@ -3,6 +3,7 @@
  * OBJ or 3MF. Used for “does it fit”, the max scale and resin estimation.
  * Computed once per file, stored in the database (bbox_json, volume_mm3).
  */
+import { closeSync, fstatSync, openSync, readFileSync, readSync } from "node:fs"
 import AdmZip from "adm-zip"
 
 export interface Bbox {
@@ -26,8 +27,12 @@ export function isImage(ext: string): boolean {
   return IMAGE_EXTS.has(ext.toLowerCase())
 }
 
+/** Receives each triangle while a mesh is read (used to build light previews). */
+export type TriangleTap = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => void
+
 /** Bounding-box + signed-volume accumulator (tetrahedra). */
 class MeshAccumulator {
+  constructor(private tap?: TriangleTap) {}
   minX = Infinity; minY = Infinity; minZ = Infinity
   maxX = -Infinity; maxY = -Infinity; maxZ = -Infinity
   volume = 0
@@ -45,6 +50,7 @@ class MeshAccumulator {
   /** Signed volume: tetrahedron (a × b × c) / 6 — exact for closed meshes. */
   addTriangle(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) {
     this.triangles++
+    this.tap?.(ax, ay, az, bx, by, bz, cx, cy, cz)
     this.volume += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6
   }
 
@@ -84,20 +90,62 @@ function isBinaryStl(buffer: Buffer): boolean {
   return buffer.length > expected && !/^\s*solid[\s\S]*\bfacet\s+normal\b/i.test(head)
 }
 
-/** Reads a binary or text STL. Returns null when unreadable. */
-export function parseStl(buffer: Buffer): MeshInfo | null {
-  const acc = new MeshAccumulator()
-  if (isBinaryStl(buffer)) {
-    const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
-    const count = buffer.readUInt32LE(80)
-    const v = new Float64Array(9)
-    for (let t = 0, o = 96; t < count; t++, o += 50) {
-      for (let k = 0; k < 9; k++) v[k] = view.getFloat32(o + k * 4, true)
-      acc.addVertex(v[0]!, v[1]!, v[2]!)
-      acc.addVertex(v[3]!, v[4]!, v[5]!)
-      acc.addVertex(v[6]!, v[7]!, v[8]!)
-      acc.addTriangle(v[0]!, v[1]!, v[2]!, v[3]!, v[4]!, v[5]!, v[6]!, v[7]!, v[8]!)
+function addBinaryTriangles(acc: MeshAccumulator, buffer: Buffer, start: number, count: number) {
+  const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+  const v = new Float64Array(9)
+  for (let t = 0, o = start + 12; t < count; t++, o += 50) {
+    for (let k = 0; k < 9; k++) v[k] = view.getFloat32(o + k * 4, true)
+    acc.addVertex(v[0]!, v[1]!, v[2]!)
+    acc.addVertex(v[3]!, v[4]!, v[5]!)
+    acc.addVertex(v[6]!, v[7]!, v[8]!)
+    acc.addTriangle(v[0]!, v[1]!, v[2]!, v[3]!, v[4]!, v[5]!, v[6]!, v[7]!, v[8]!)
+  }
+}
+
+/** Largest file loaded in one go. Binary STL files are read by slices and have no limit. */
+export const MAX_IN_MEMORY = 500 * 1024 * 1024
+
+/**
+ * Reads a mesh file. Returns null when unreadable, "too-large" when the format
+ * needs the whole file in memory and it does not reasonably fit.
+ */
+export function readMeshFile(file: string, ext: string, tap?: TriangleTap): MeshInfo | null | "too-large" {
+  const fd = openSync(file, "r")
+  try {
+    const size = fstatSync(fd).size
+    if (ext.toLowerCase() === ".stl" && size >= 84) {
+      const head = Buffer.alloc(84)
+      readSync(fd, head, 0, 84, 0)
+      const count = head.readUInt32LE(80)
+      if (size === 84 + count * 50) {
+        const acc = new MeshAccumulator(tap)
+        const PER_SLICE = 160_000 // 8 MB
+        const slice = Buffer.allocUnsafe(Math.min(count, PER_SLICE) * 50)
+        for (let done = 0; done < count; done += PER_SLICE) {
+          const n = Math.min(PER_SLICE, count - done)
+          let got = 0
+          while (got < n * 50) {
+            const r = readSync(fd, slice, got, n * 50 - got, 84 + done * 50 + got)
+            if (r === 0) return null // truncated while reading
+            got += r
+          }
+          addBinaryTriangles(acc, slice, 0, n)
+        }
+        return acc.result()
+      }
     }
+    if (size > MAX_IN_MEMORY) return "too-large"
+    return parseMesh(ext, readFileSync(fd), tap)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** Reads a binary or text STL. Returns null when unreadable. */
+export function parseStl(buffer: Buffer, tap?: TriangleTap): MeshInfo | null {
+  const acc = new MeshAccumulator(tap)
+  if (isBinaryStl(buffer)) {
+    addBinaryTriangles(acc, buffer, 84, buffer.readUInt32LE(80))
     return acc.result()
   }
 
@@ -120,9 +168,9 @@ export function parseStl(buffer: Buffer): MeshInfo | null {
  * Parses an OBJ (`v` vertices + `f` faces, polygons fan-triangulated).
  * Accepted faces: a, a/b, a/b/c, a//c, and negative indices (from the end).
  */
-export function parseObj(buffer: Buffer): MeshInfo | null {
+export function parseObj(buffer: Buffer, tap?: TriangleTap): MeshInfo | null {
   const verts: number[] = []
-  const acc = new MeshAccumulator()
+  const acc = new MeshAccumulator(tap)
   for (const line of textLines(buffer)) {
     if (/^v\s/.test(line)) {
       const p = line.trim().split(/\s+/)
@@ -176,7 +224,7 @@ interface Object3mf { vertices: Float64Array; triangles: Uint32Array; components
  * Parses a 3MF: every object placed on the plate, with its position, scale and
  * sub-objects (also when they live in other files of the archive).
  */
-export function parse3mf(buffer: Buffer): MeshInfo | null {
+export function parse3mf(buffer: Buffer, tap?: TriangleTap): MeshInfo | null {
   const objects = new Map<string, Object3mf>()
   const placed: Array<{ key: string; matrix: Matrix }> = []
   let unit = 1
@@ -223,7 +271,7 @@ export function parse3mf(buffer: Buffer): MeshInfo | null {
     for (const key of objects.keys()) if (!used.has(key)) placed.push({ key, matrix: IDENTITY })
   }
 
-  const acc = new MeshAccumulator()
+  const acc = new MeshAccumulator(tap)
   let volume = 0
   const add = (key: string, matrix: Matrix, depth: number) => {
     const object = objects.get(key)
@@ -250,11 +298,11 @@ export function parse3mf(buffer: Buffer): MeshInfo | null {
 }
 
 /** Analyse un maillage selon son extension. Renvoie null si format inconnu ou illisible. */
-export function parseMesh(ext: string, buffer: Buffer): MeshInfo | null {
+export function parseMesh(ext: string, buffer: Buffer, tap?: TriangleTap): MeshInfo | null {
   const e = ext.toLowerCase()
-  if (e === ".stl") return parseStl(buffer)
-  if (e === ".obj") return parseObj(buffer)
-  if (e === ".3mf") return parse3mf(buffer)
+  if (e === ".stl") return parseStl(buffer, tap)
+  if (e === ".obj") return parseObj(buffer, tap)
+  if (e === ".3mf") return parse3mf(buffer, tap)
   return null
 }
 

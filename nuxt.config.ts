@@ -2,6 +2,7 @@
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
+  app: { head: { title: 'Atelier', meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }] } },
   nitro: {
     // Documented REST API (OpenAPI 3.1) from V1: spec generated at /_openapi.json.
     // No Scalar/Swagger UI: no CDN dependency, the JSON spec is enough for tooling.
@@ -12,7 +13,7 @@ export default defineNuxtConfig({
       meta: {
         title: 'Atelier — API',
         description: "Self-hosted 3D library: models, materials, printers, history.",
-        version: '0.2.0',
+        version: '0.3.0',
       },
       ui: { scalar: false, swagger: false },
     },

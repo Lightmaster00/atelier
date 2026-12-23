@@ -2,7 +2,7 @@
 
 Self-hosted web app (**Atelier**) to manage a 3D model library: per-model pages, automatic metadata (license, character, creator, completeness), multilingual search, printers and materials. Full design document in [Library 3d.md](./Library%203d.md).
 
-> **Status: 0.2 — V1a + V1b complete, reliable on large libraries (tested with 5,000 models / 188,000 files).** Robot (inventory, types, variants, completeness, arrival folder, optional Ollama AI suggestion), authenticated REST API (~30 endpoints), 10-page UI with STL/OBJ 3D viewer and spool QR codes, admin/member accounts + per-device tokens, bilingual FR/EN interface (English default, switcher in the top bar). Remaining: optional OrcaSlicer CLI, V2 (fleet, maintenance, costs).
+> **Status: 0.3 — V1a + V1b complete, reliable on large libraries (tested with 5,000 models / 188,000 files).** Robot (inventory, types, variants, completeness, arrival folder, optional Ollama AI suggestion), authenticated REST API (~30 endpoints), 10-page UI with STL/OBJ 3D viewer and spool QR codes, admin/member accounts + per-device tokens, bilingual FR/EN interface (English default, switcher in the top bar). Remaining: optional OrcaSlicer CLI, V2 (fleet, maintenance, costs).
 >
 > The name `atelier` is already taken on npm and as a GitHub org; the project is published under [github.com/Lightmaster00/atelier](https://github.com/Lightmaster00/atelier), with the Docker image on GHCR (`ghcr.io/lightmaster00/atelier`).
 
@@ -17,12 +17,16 @@ server/api/           REST API: models, facets, scan, queue/tidy, printers,
                       decoupes/upload, settings, spoolman/import
 shared/
   db.ts               SQLite (better-sqlite3) + FTS5 trigram — API and robot
+  assembly.ts         Assembled or side by side, parts shown by default
+  summary.ts          Size, material, cost and printers for one model
   library.ts          Search, filters, sorting, tags, 0.2 migrations
   cleanup.ts          “To clean up”: creators, licenses, probable duplicates
   geometry.ts         STL/OBJ/3MF → bounding box, volume, “does it fit”, max scale
 robot/
   index.ts            Scan at startup then nightly + arrival-folder watching
   inventory.ts        Inventory: files, variants, type, completeness, geometry
+  previews.ts         Dimensions, light 3D previews, pictures (background)
+  render.ts           Small software renderer (no graphics card needed)
   layout.ts           Meaning of each folder level (4 or 5 levels, or ATELIER_LAYOUT)
   sheet.ts            Reads existing model.json sheets (never modified)
   licenses.ts         Self-built license dictionary (Info.nfo, parentheses)

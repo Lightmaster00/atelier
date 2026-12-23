@@ -1,5 +1,6 @@
 import { assertConfig, config } from "./config"
-import { computeGeometry, scanLibrary } from "./inventory"
+import { scanLibrary } from "./inventory"
+import { computeGeometry, prunePreviews } from "./previews"
 import { scanArrivee } from "./arrivee"
 
 /**
@@ -64,13 +65,15 @@ async function main() {
 
   console.log("[robot] loop running, next full pass in 24 h")
 
-  // Dimensions and volumes: in the background, in short slices, so a first
+  // Dimensions, volumes, previews and pictures: in the background, in short slices, so a first
   // pass over terabytes of meshes never delays the library itself.
   for (;;) {
     try {
       const { done, left } = await computeGeometry(60_000)
       if (done > 0) console.log(`[robot] geometry: ${done} mesh(es) read, ${left} left`)
-      await new Promise((resolve) => setTimeout(resolve, left > 0 ? 1000 : 10 * 60_000))
+      if (done > 0 && left === 0) prunePreviews()
+      // Short pause when idle: a model just opened in the browser is served next.
+      await new Promise((resolve) => setTimeout(resolve, left > 0 ? 200 : 5000))
     } catch (err) {
       console.error("[robot] geometry:", (err as Error).message)
       await new Promise((resolve) => setTimeout(resolve, 60_000))

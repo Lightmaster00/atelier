@@ -21,10 +21,21 @@ export function ensureLibrary(db: Database.Database) {
   addColumn(db, "models", "signature TEXT") // sorted mesh sizes, hashed: same value = probable duplicate
   addColumn(db, "models", "missing_since TEXT") // folder gone from the disk: hidden, never deleted
   addColumn(db, "model_files", "geometry_done INTEGER NOT NULL DEFAULT 0")
+  addColumn(db, "model_files", "preview TEXT") // light mesh in appdata/previews
+  addColumn(db, "models", "render TEXT") // picture drawn from the previews
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_model_files_pending ON model_files(model_id, id) WHERE geometry_done = 0;
+    CREATE TABLE IF NOT EXISTS preview_requests (model_id INTEGER PRIMARY KEY REFERENCES models(id) ON DELETE CASCADE);
+    CREATE TABLE IF NOT EXISTS shortlist (
+      model_id INTEGER PRIMARY KEY REFERENCES models(id) ON DELETE CASCADE,
+      added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      added_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `)
   // Dimensions read by an older version of shared/geometry.ts are measured again, in the background.
-  const GEOMETRY_VERSION = 2
+  const GEOMETRY_VERSION = 3
   if ((db.pragma("user_version", { simple: true }) as number) < GEOMETRY_VERSION) {
-    db.exec("UPDATE model_files SET geometry_done = 0")
+    db.exec("UPDATE model_files SET geometry_done = CASE WHEN ext IN ('.stl', '.obj', '.3mf') AND size > 0 THEN 0 ELSE 1 END")
     db.pragma(`user_version = ${GEOMETRY_VERSION}`)
   }
   db.exec(`
@@ -93,6 +104,12 @@ const SORTS: Record<string, string> = {
   size: "m.total_size DESC, m.id",
 }
 
+/** Same seed, same order: “show more” never repeats a model. */
+function shuffled(seed: string): string {
+  const n = (Math.abs(Math.trunc(Number(seed))) || 1) % 1_000_003
+  return `((m.id * 7919 + ${n}) * 104729) % 1000003, m.id`
+}
+
 export function buildFilter(query: Record<string, unknown>): { where: string; params: unknown[]; order: string } {
   const get = (key: string) => (typeof query[key] === "string" ? (query[key] as string).trim() : "")
   const where = ["m.missing_since IS NULL"]
@@ -117,7 +134,9 @@ export function buildFilter(query: Record<string, unknown>): { where: string; pa
   if (get("tag") === NONE) where.push("NOT EXISTS (SELECT 1 FROM model_tags t WHERE t.model_id = m.id)")
   else if (get("tag")) { where.push("m.id IN (SELECT model_id FROM model_tags WHERE tag = ?)"); params.push(get("tag")) }
   if (get("verify")) where.push("m.verify_state = 'a_verifier'")
+  if (get("printed") === "no") where.push("COALESCE(m.manual_status, '') != 'imprime_avec_succes' AND NOT EXISTS (SELECT 1 FROM prints p WHERE p.model_id = m.id AND p.result = 'reussi')")
+  if (get("meshes")) where.push("m.mesh_count > 0")
   if (get("nsfw") === "hide") where.push("m.nsfw = 0")
 
-  return { where: where.join(" AND "), params, order: SORTS[get("sort")] ?? SORTS.name! }
+  return { where: where.join(" AND "), params, order: get("sort") === "random" ? shuffled(get("seed")) : SORTS[get("sort")] ?? SORTS.name! }
 }

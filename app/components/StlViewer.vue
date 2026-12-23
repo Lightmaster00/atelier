@@ -18,23 +18,23 @@ onMounted(async () => {
     const { OrbitControls } = await import("three/examples/jsm/controls/OrbitControls.js")
 
     const canvas = canvasRef.value!
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x0d0f13)
 
     const camera = new THREE.PerspectiveCamera(45, 2, 0.1, 5000)
+    camera.up.set(0, 0, 1) // printing files stand on Z
     const controls = new OrbitControls(camera, canvas)
     controls.enableDamping = true
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.5))
     const key = new THREE.DirectionalLight(0xffffff, 1.2)
-    key.position.set(1, 2, 3)
+    key.position.set(-1, -2, 3)
     scene.add(key)
     const fill = new THREE.DirectionalLight(0xffffff, 0.4)
-    fill.position.set(-2, -1, -1)
+    fill.position.set(2, 1, -1)
     scene.add(fill)
 
-    const material = new THREE.MeshStandardMaterial({ color: 0x8ab4f8, metalness: 0.1, roughness: 0.8, flatShading: true })
+    const material = new THREE.MeshStandardMaterial({ color: 0xc9c2b4, metalness: 0.02, roughness: 0.8, flatShading: true })
     const isObj = (props.format ?? "").toLowerCase() === ".obj" || /\.obj(?:[?#]|$)/i.test(props.url)
 
     let object: any
@@ -64,7 +64,7 @@ onMounted(async () => {
     const size = box.getSize(new THREE.Vector3())
     object.position.sub(center)
     const maxDim = Math.max(size.x, size.y, size.z) || 1
-    camera.position.set(maxDim * 1.2, maxDim * 1.0, maxDim * 1.6)
+    camera.position.set(maxDim * 0.8, -maxDim * 1.7, maxDim * 0.7)
     controls.target.set(0, 0, 0)
     camera.near = maxDim / 100
     camera.far = maxDim * 20
@@ -109,7 +109,7 @@ onBeforeUnmount(() => cleanup?.())
 
 <template>
   <div style="position: relative">
-    <canvas ref="canvasRef" style="width: 100%; height: 420px; display: block; background: #0d0f13; border-radius: 8px"></canvas>
+    <canvas ref="canvasRef" style="width: 100%; height: 420px; display: block; background: var(--panel-2); border-radius: 8px"></canvas>
     <p v-if="loading" class="small muted" style="position: absolute; top: 0.5rem; left: 0.7rem">{{ t("viewer.loadingMesh") }}</p>
     <p v-if="error" class="small" style="color: var(--bad); position: absolute; top: 0.5rem; left: 0.7rem">{{ error }}</p>
     <p class="small muted" style="margin: 0.3rem 0 0">{{ t("viewer.hint") }}</p>

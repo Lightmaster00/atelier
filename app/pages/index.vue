@@ -2,7 +2,7 @@
 interface ModelRow {
   id: number; name: string; license: string | null; character_name: string | null
   creator: string; type: string | null; completeness: string; manual_status: string | null
-  file_count: number; cover_url: string | null
+  file_count: number; cover_url: string | null; render_url: string | null; mesh_count: number
 }
 type Facet = { value: string; count: number }
 interface Facets { licenses: Facet[]; creators: Facet[]; types: Facet[]; completions: Facet[]; tags: Facet[]; nsfw: number }
@@ -63,7 +63,15 @@ watch(filters, () => {
   }, 250)
 })
 onBeforeUnmount(() => clearTimeout(debounce))
-onMounted(() => Promise.all([loadFacets(), load()]))
+const shortlist = useShortlist()
+const showFilters = ref(false) // small screens only
+const active = computed(() => KEYS.filter((k) => filters[k] && !["q", "sort", "nsfw"].includes(k)))
+function label(k: (typeof KEYS)[number]) {
+  const v = filters[k]
+  if (v === NONE) return t(k === "license" ? "index.noLicense" : "index.noTag")
+  return k === "type" ? tType(v) : k === "completeness" ? tCompleteness(v) : v
+}
+onMounted(() => Promise.all([loadFacets(), load(), shortlist.load()]))
 
 // Selection and bulk edit
 const selecting = ref(false)
@@ -107,65 +115,78 @@ async function applyBulk() {
   }
 }
 
-function statusBadge(m: ModelRow): { cls: string; label: string } {
-  if (m.manual_status === "verifie_complet") return { cls: "ok", label: t("status.verifiedComplete") }
+/** Only what needs attention: “unverified” on 5,000 cards says nothing. */
+function notice(m: ModelRow): { cls: string; label: string } | null {
   if (m.manual_status === "imprime_avec_succes") return { cls: "ok", label: t("status.printedSuccess") }
-  if (m.completeness === "complet") return { cls: "ok", label: tCompleteness(m.completeness) }
-  if (m.completeness.startsWith("incomplet")) return { cls: "warn", label: tCompleteness(m.completeness) }
-  if (m.completeness === "probablement incomplet") return { cls: "warn", label: tCompleteness(m.completeness) }
-  if (m.completeness === "archive") return { cls: "warn", label: tCompleteness(m.completeness) }
+  if (m.manual_status === "verifie_complet") return { cls: "ok", label: t("status.verifiedComplete") }
+  if (/^(probablement )?incomplet|^archive$/.test(m.completeness)) return { cls: "warn", label: tCompleteness(m.completeness) }
   if (m.completeness === "vide") return { cls: "bad", label: tCompleteness(m.completeness) }
-  return { cls: "", label: tCompleteness(m.completeness) }
+  return null
 }
 </script>
 
 <template>
-  <main>
-    <h1>{{ t("nav.library") }}</h1>
-
-    <div class="panel">
-      <input v-model="filters.q" type="search" :aria-label="t('index.searchPlaceholder')" :placeholder="t('index.searchPlaceholder')" style="width: 100%" />
-      <div class="filters">
-        <select v-model="filters.license" :aria-label="t('index.allLicenses')">
-          <option value="">{{ t("index.allLicenses") }}</option>
+  <main class="library">
+    <aside :class="{ open: showFilters }">
+      <form @submit.prevent>
+        <label>{{ t("filter.license") }}
+          <select v-model="filters.license">
+          <option value="">{{ t("filter.any") }}</option>
           <option :value="NONE">{{ t("index.noLicense") }}</option>
           <option v-for="f in facets?.licenses" :key="f.value" :value="f.value">{{ f.value }} ({{ f.count }})</option>
-        </select>
-        <select v-model="filters.creator" :aria-label="t('index.allCreators')">
-          <option value="">{{ t("index.allCreators") }}</option>
+          </select>
+        </label>
+        <label>{{ t("filter.creator") }}
+          <select v-model="filters.creator">
+          <option value="">{{ t("filter.any") }}</option>
           <option v-for="f in facets?.creators" :key="f.value" :value="f.value">{{ f.value }} ({{ f.count }})</option>
-        </select>
-        <select v-model="filters.type" :aria-label="t('index.allTypes')">
-          <option value="">{{ t("index.allTypes") }}</option>
+          </select>
+        </label>
+        <label>{{ t("filter.type") }}
+          <select v-model="filters.type">
+          <option value="">{{ t("filter.any") }}</option>
           <option v-for="f in facets?.types" :key="f.value" :value="f.value">{{ tType(f.value) }} ({{ f.count }})</option>
-        </select>
-        <select v-model="filters.completeness" :aria-label="t('index.allCompleteness')">
-          <option value="">{{ t("index.allCompleteness") }}</option>
-          <option v-for="f in facets?.completions" :key="f.value" :value="f.value">{{ tCompleteness(f.value) }} ({{ f.count }})</option>
-        </select>
-        <select v-model="filters.tag" :aria-label="t('index.allTags')">
-          <option value="">{{ t("index.allTags") }}</option>
+          </select>
+        </label>
+        <label>{{ t("filter.tag") }}
+          <select v-model="filters.tag">
+          <option value="">{{ t("filter.any") }}</option>
           <option :value="NONE">{{ t("index.noTag") }}</option>
           <option v-for="f in facets?.tags" :key="f.value" :value="f.value">{{ f.value }} ({{ f.count }})</option>
-        </select>
-        <select v-model="filters.sort" :aria-label="t('index.sort')">
-          <option value="">{{ t("index.sortName") }}</option>
-          <option v-for="s in ['recent', 'license', 'creator', 'size']" :key="s" :value="s">{{ t(`index.sort.${s}`) }}</option>
-        </select>
-        <label v-if="facets?.nsfw" class="small muted check">
+          </select>
+        </label>
+        <label>{{ t("filter.completeness") }}
+          <select v-model="filters.completeness">
+          <option value="">{{ t("filter.any") }}</option>
+          <option v-for="f in facets?.completions" :key="f.value" :value="f.value">{{ tCompleteness(f.value) }} ({{ f.count }})</option>
+          </select>
+        </label>
+        <label v-if="facets?.nsfw" class="check">
           <input type="checkbox" :checked="filters.nsfw === 'show'" @change="filters.nsfw = filters.nsfw === 'show' ? '' : 'show'" />
           {{ t("index.showNsfw", { n: facets.nsfw }) }}
         </label>
-        <button @click="clearFilters">{{ t("index.reset") }}</button>
-      </div>
-    </div>
+      </form>
+    </aside>
 
-    <div class="toolbar">
-      <span class="muted small" aria-live="polite">{{ loading && !models.length ? t("common.loading") : t("common.models", { n: total }) }}</span>
-      <button class="small" @click="selecting ? stopSelecting() : (selecting = true)">{{ selecting ? t("common.cancel") : t("bulk.select") }}</button>
-    </div>
-    <p v-if="error" class="panel small badge bad">{{ error }}</p>
-    <p v-if="message" class="panel small" role="status">{{ message }}</p>
+    <section>
+      <div class="search">
+        <input v-model="filters.q" type="search" :aria-label="t('index.searchPlaceholder')" :placeholder="t('index.searchPlaceholder')" />
+        <button class="only-small" :aria-expanded="showFilters" @click="showFilters = !showFilters">{{ t("index.filters") }}<template v-if="active.length"> ({{ active.length }})</template></button>
+      </div>
+      <div class="toolbar">
+        <strong aria-live="polite">{{ loading && !models.length ? t("common.loading") : t("common.models", { n: total.toLocaleString() }) }}</strong>
+        <button v-for="k in active" :key="k" class="chip" :aria-label="t('index.removeFilter', { name: label(k) })" @click="filters[k] = ''">{{ label(k) }} ×</button>
+        <button v-if="active.length > 1 || (active.length && filters.q)" class="ghost small" @click="clearFilters">{{ t("index.reset") }}</button>
+        <span class="right">
+          <select v-model="filters.sort" :aria-label="t('index.sort')">
+            <option value="">{{ t("index.sortName") }}</option>
+            <option v-for="s in ['recent', 'license', 'creator', 'size']" :key="s" :value="s">{{ t(`index.sort.${s}`) }}</option>
+          </select>
+          <button @click="selecting ? stopSelecting() : (selecting = true)">{{ selecting ? t("common.cancel") : t("bulk.select") }}</button>
+        </span>
+      </div>
+      <p v-if="error" class="panel bad">{{ error }}</p>
+      <p v-if="message" class="panel" role="status">{{ message }}</p>
 
     <form v-if="selecting" class="panel bulk" @submit.prevent="applyBulk">
       <div class="toolbar" style="margin: 0">
@@ -187,35 +208,34 @@ function statusBadge(m: ModelRow): { cls: string; label: string } {
       <datalist id="known-types"><option v-for="f in facets?.types" :key="f.value" :value="f.value" /></datalist>
     </form>
 
-    <div v-if="!loading && !error && models.length === 0" class="panel muted">
-      {{ Object.keys(params()).some((k) => k !== "nsfw" && k !== "sort") ? t("index.noMatch") : t("index.empty") }}
-    </div>
+      <p v-if="!loading && !error && models.length === 0" class="panel muted">
+        {{ active.length || filters.q ? t("index.noMatch") : t("index.empty") }}
+      </p>
 
-    <div class="grid-cards">
-      <component
-        :is="selecting ? 'button' : NuxtLinkComponent" v-for="m in models" :key="m.id"
-        v-bind="selecting ? { type: 'button', 'aria-pressed': selected.has(m.id) } : { to: `/models/${m.id}` }"
-        class="panel card" :class="{ picked: selected.has(m.id) }" @click="selecting && toggle(m.id)"
-      >
-        <span class="thumb">
-          <img v-if="m.cover_url" :src="m.cover_url" alt="" loading="lazy" />
-          <span v-else class="thumb-placeholder">3D</span>
-        </span>
-        <span class="body">
-          <strong>{{ m.name }}</strong>
-          <span class="small muted">{{ m.creator }} · {{ t("common.files", { n: m.file_count }) }}</span>
-          <span class="badges">
-            <span v-if="m.license" class="badge">{{ m.license }}</span>
-            <span v-if="m.type" class="badge">{{ tType(m.type) }}</span>
-            <span class="badge" :class="statusBadge(m).cls">{{ statusBadge(m).label }}</span>
-          </span>
-        </span>
-      </component>
-    </div>
+      <div class="grid-cards">
+        <article v-for="m in models" :key="m.id" class="card" :class="{ picked: selected.has(m.id) }">
+          <component
+            :is="selecting ? 'button' : NuxtLinkComponent"
+            v-bind="selecting ? { type: 'button', 'aria-pressed': selected.has(m.id) } : { to: `/models/${m.id}` }"
+            class="open" @click="selecting && toggle(m.id)"
+          >
+            <ModelPicture :cover="m.cover_url" :drawing="m.render_url" />
+            <span class="body">
+              <strong>{{ m.name }}</strong>
+              <span class="small muted">{{ [m.license, m.creator].filter(Boolean).join(" · ") }}</span>
+              <span v-if="notice(m)" class="badge" :class="notice(m)!.cls">{{ notice(m)!.label }}</span>
+            </span>
+          </component>
+          <button v-if="!selecting && m.mesh_count" class="keep" :aria-pressed="shortlist.has(m.id)" :aria-label="t('choose.keep', { name: m.name })" :title="t('choose.keepShort')" @click="shortlist.toggle(m.id)">
+            {{ shortlist.has(m.id) ? "♥" : "♡" }}
+          </button>
+        </article>
+      </div>
 
-    <p v-if="models.length < total" style="text-align: center">
-      <button :disabled="loading" @click="load(true)">{{ loading ? "…" : t("index.more", { shown: models.length, total }) }}</button>
-    </p>
+      <p v-if="models.length < total" style="text-align: center">
+        <button :disabled="loading" @click="load(true)">{{ loading ? "…" : t("index.more", { shown: models.length, total }) }}</button>
+      </p>
+    </section>
   </main>
 </template>
 
@@ -224,19 +244,34 @@ import { NuxtLink as NuxtLinkComponent } from "#components"
 </script>
 
 <style scoped>
+.library { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 1.6rem; align-items: start; }
+aside form { display: grid; gap: 0.8rem; }
+aside { position: sticky; top: 4.7rem; }
+aside label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+aside select { width: 100%; }
+aside .check { display: flex; gap: 0.5rem; align-items: center; }
+.search { display: flex; gap: 0.5rem; }
+.search input { flex: 1; min-width: 0; padding: 0.65rem 0.9rem; }
+.only-small { display: none; }
+.toolbar { display: flex; gap: 0.5rem; align-items: center; margin: 0.9rem 0; flex-wrap: wrap; }
+.right { margin-left: auto; display: flex; gap: 0.5rem; }
+.chip { background: var(--accent-soft); border-color: transparent; padding: 0.2rem 0.6rem; font-size: 0.85rem; }
 .filters { display: flex; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap; }
-.filters select { max-width: 220px; }
 .filters input { flex: 1; min-width: 150px; }
-.check { display: flex; align-items: center; gap: 0.35rem; }
-.check input { min-width: 0; flex: none; }
-.toolbar { display: flex; gap: 0.6rem; align-items: center; margin: 0.8rem 0; flex-wrap: wrap; }
-.bulk { position: sticky; top: 3.6rem; z-index: 5; }
-.card { display: flex; flex-direction: column; padding: 0; margin: 0; overflow: hidden; text-align: left; color: inherit; transition: border-color 0.15s; }
-.card:hover, .card:focus-visible { border-color: var(--accent); }
+.bulk { position: sticky; top: 4rem; z-index: 5; }
+.card { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.card:hover { border-color: var(--muted); }
 .card.picked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-.thumb { height: 150px; background: var(--panel-2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.thumb img { width: 100%; height: 100%; object-fit: cover; }
-.thumb-placeholder { color: var(--muted); font-size: 2rem; font-weight: 700; opacity: 0.3; }
-.body { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.6rem; overflow-wrap: anywhere; }
-.badges { margin-top: 0.2rem; display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.open { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; text-align: left; color: inherit; text-decoration: none; }
+.body { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; padding: 0.65rem 0.75rem 0.75rem; overflow-wrap: anywhere; }
+.body strong { line-height: 1.3; font-weight: 600; }
+.keep { position: absolute; top: 0.45rem; right: 0.45rem; width: 2.2rem; height: 2.2rem; padding: 0; line-height: 1; font-size: 1.1rem; background: var(--panel); color: var(--muted); }
+.keep[aria-pressed="true"] { color: var(--accent); }
+@media (max-width: 820px) {
+  .library { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  aside { position: static; display: none; margin-bottom: 0.8rem; }
+  aside.open { display: block; }
+  .only-small { display: block; }
+  .right { margin-left: 0; width: 100%; }
+}
 </style>

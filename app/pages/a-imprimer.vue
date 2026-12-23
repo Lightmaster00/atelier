@@ -60,7 +60,7 @@ const clearDone = () => act(() => $fetch("/api/print-queue/done", { method: "DEL
                 <span v-if="i.variant_name" class="muted small"> · {{ i.variant_name }}</span>
                 <div v-if="i.note" class="small">{{ i.note }}</div>
               </td>
-              <td class="small muted" style="white-space: nowrap">
+              <td class="small muted when" style="white-space: nowrap">
                 {{ i.added_by ? t("queue.addedBy", { name: i.added_by }) : "" }} {{ i.created_at.slice(0, 10) }}
               </td>
               <td style="white-space: nowrap; text-align: right">
@@ -76,3 +76,7 @@ const clearDone = () => act(() => $fetch("/api/print-queue/done", { method: "DEL
     </template>
   </main>
 </template>
+
+<style scoped>
+@media (max-width: 820px) { .when { display: none; } td { padding-inline: 0.2rem; } }
+</style>

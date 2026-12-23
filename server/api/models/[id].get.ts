@@ -1,5 +1,6 @@
 import { getDb } from "~~/shared/db"
 import { getTags } from "~~/shared/library"
+import { summarize } from "~~/shared/summary"
 
 /** Model page: metadata, variants, files (with dimensions), history. */
 export default defineEventHandler((event) => {
@@ -30,7 +31,8 @@ export default defineEventHandler((event) => {
         ]
       } catch { /* ignore */ }
     }
-    return { ...f, dims }
+    const { bbox_json, preview, ...rest } = f
+    return { ...rest, dims, bbox: bbox_json ? JSON.parse(bbox_json as string).bbox : null, preview_url: preview ? `/api/preview/${preview}` : null }
   })
 
   const prints = db
@@ -41,5 +43,5 @@ export default defineEventHandler((event) => {
     )
     .all(id)
 
-  return { model, tags: getTags(db, id), variants, files: filesWithDims, prints }
+  return { model, tags: getTags(db, id), variants, files: filesWithDims, prints, summary: summarize(db, id) }
 })

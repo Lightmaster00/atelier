@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.3.0 — December 23, 2026
+
+- **Assembled view**: every part of a model in one 3D view, STL, OBJ and 3MF. Parts exported in place are shown assembled, the others side by side; spread them apart, locate, hide or isolate one. Pre-supported copies and duplicate versions are left out by default.
+- **Choose** page: large pictures in random order, a shortlist shared by the household, then a comparison of height, parts, material, cost, stock and printers.
+- **Pictures drawn by the robot** for models without a photo.
+- **New interface**: five menu entries instead of eight, filters on the side, light and dark themes, phone layout, model page built around the 3D view.
+- Light previews are made in the background and stored in `appdata/previews` (about 0.5 MB per model). The library is only read. `ATELIER_PREVIEWS=off` turns them off. The model just opened, then the shortlist and the print queue, go first.
+- Binary STL files of any size are measured.
+- Fix: filament stock never appeared when printing on an FDM printer.
+
 ## 0.2.0 — December 23, 2026
 
 ### Library

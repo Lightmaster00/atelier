@@ -34,6 +34,7 @@ export default defineEventHandler((event) => {
   const root = path.resolve(process.env.ATELIER_LIBRARY_PATH ?? "")
   return rows.map(({ cover, ...row }) => ({
     ...row,
+    render_url: row.render ? `/api/preview/${row.render}` : null,
     cover_url: cover ? `/api/file?path=${encodeURIComponent(path.relative(root, path.join(row.path, cover)))}` : null,
   }))
 })
