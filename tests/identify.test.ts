@@ -216,5 +216,5 @@ test("without any source, names that say it all are still filed", async () => {
     assert.equal(r.status, "done")
     names.push((db.prepare("SELECT path FROM models WHERE id = ?").get(id) as any).path.slice(root.length + 1))
   }
-  assert.deepEqual(names.sort(), ["figures/Dune/Gambody/Misc/Worm - Gambody", "figures/Final Fantasy/3Dmoonn/Uncategorized/Yuna (FF10)"], "a counter is no franchise: that one waits")
+  assert.deepEqual(names.sort(), ["figures/Dune/Gambody/Misc/Worm", "figures/Final Fantasy/3Dmoonn/Uncategorized/Yuna"], "a counter is no franchise: that one waits")
 })

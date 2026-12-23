@@ -20,7 +20,7 @@ const { fieldsFromPath, parseLayout } = await import("../robot/layout")
 const { parseSheet } = await import("../robot/sheet")
 const { extractFromFolderName } = await import("../robot/licenses")
 const { getDb } = await import("../shared/db")
-const { buildFilter } = await import("../shared/library")
+const { buildFilter, groups } = await import("../shared/library")
 const { findDuplicates, findLicenseIssues, suggestCreators } = await import("../shared/cleanup")
 
 const STL = "solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 20 5\nendloop\nendfacet\nendsolid a\n"
@@ -51,7 +51,7 @@ test("five levels with model.json and the classic four levels live together", as
   assert.deepEqual([p.license, p.creator, p.collection, p.name, p.type, p.character_name], ["Pokémon", "Inconnu", "03 - Gambody", "Pikachu", "Chibi", "Pikachu"])
   assert.equal(p.source_url, null)
   const n = model(NAMI)
-  assert.deepEqual([n.license, n.creator, n.collection, n.name], ["One Piece", "CA3D", "Divers", "Nami (One Piece)"])
+  assert.deepEqual([n.license, n.creator, n.collection, n.name], ["One Piece", "CA3D", "Divers", "Nami"])
 })
 
 test("files in sub-folders keep their full path and their variant; the sheet is not a part", () => {
@@ -128,7 +128,7 @@ test("orphan .meta3d.json files are listed without breaking the next scan", asyn
 test("search: several words, tags, special characters", () => {
   assert.deepEqual(search({ q: "gambody pikachu" }), ["Pikachu"])
   assert.deepEqual(search({ q: "souris" }), ["Pikachu"])
-  assert.deepEqual(search({ q: "na" }), ["Nami (One Piece)"])
+  assert.deepEqual(search({ q: "na" }), ["Nami"])
   for (const q of ['"', "a-b OR (", "%", "NEAR(", "'; DROP"]) assert.doesNotThrow(() => search({ q }))
   assert.deepEqual(search({ q: "%" }), [])
   assert.deepEqual(search({ creator: "__none__" }), ["Pikachu"])
@@ -149,7 +149,7 @@ test("clean-up: creators, licenses, duplicates", async () => {
   const db = getDb()
   const c = suggestCreators(db)
   assert.deepEqual(c.suggestions.map((s) => [s.value, s.models.map((m) => m.name)]).sort(), [["Gambody", ["Pikachu"]], ["Wicked", ["Leonidas - Wicked"]]])
-  assert.deepEqual(findLicenseIssues(db).map((l) => [l.license, l.suggestion, l.reason]), [["235-250", null, "counter"], ["Kanto", "Pokémon", "alias"]])
+  assert.deepEqual(findLicenseIssues(db).map((l) => [l.license, l.suggestion, l.reason]), [["235-250", null, "counter"]], "Kanto was merged into Pokémon by the scan")
   const d = findDuplicates(db)
   assert.equal(d.length, 1)
   assert.equal(d[0]!.models.length, 2)
@@ -184,4 +184,16 @@ test("the 0.1 database is migrated with its search index", async () => {
   ensureLibrary(db) // idempotent
   assert.equal((db.prepare("SELECT rowid AS id FROM models_fts WHERE models_fts MATCH 'gambody'").get() as any).id, 7)
   assert.equal((db.prepare("SELECT added_at FROM models").get() as any).added_at, "2026-01-01")
+})
+
+test("library page: folders, families and pictures", () => {
+  const db = getDb()
+  const licenses = groups(db, "license", { nsfw: "hide" })
+  const pokemon = licenses.find((g) => g.value === "Pokémon")!
+  assert.equal(pokemon.universe, "games")
+  assert.ok(pokemon.count >= 2 && licenses.every((g, i) => i === 0 || licenses[i - 1]!.count >= g.count))
+  assert.equal(pokemon.image, "render.jpg", "a model with a photo stands for the folder")
+  const total = db.prepare("SELECT COUNT(*) AS n FROM models WHERE missing_since IS NULL AND held = 0 AND nsfw = 0").get() as { n: number }
+  assert.equal(licenses.reduce((n, g) => n + g.count, 0), total.n)
+  assert.deepEqual(search({ license: "Pokémon", universe: "comics" }), [])
 })

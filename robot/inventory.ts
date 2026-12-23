@@ -7,7 +7,8 @@ import { PARSEABLE_MESH_EXTS } from "../shared/geometry"
 import { indexModel, setTags, UNKNOWN_CREATOR } from "../shared/library"
 import { config } from "./config"
 import { isUp } from "../shared/assembly"
-import { writeMeta } from "./meta"
+import type Database from "better-sqlite3"
+import { readMeta, writeMeta } from "./meta"
 import { buildDictionary, extractFromFolderName, readInfoNfo } from "./licenses"
 import { classifyType } from "./types"
 import { recognizeVariant, ROOT_VARIANT } from "./variants"
@@ -15,6 +16,7 @@ import { detectCompleteness, countReferenceParts, MESH_EXTS } from "./completene
 import { configuredLayout, fieldsFromPath, UNKNOWN_LICENSE } from "./layout"
 import { cleanTags, cleanUrl, readSheet, SHEET_FILE } from "./sheet"
 import { suggestLicense } from "./ai"
+import { cleanName, licenseSpellings } from "../shared/names"
 
 /**
  * Inventory: finds model folders (a folder holding a `model.json`, or the
@@ -115,6 +117,8 @@ async function scan(): Promise<ScanStats> {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
 
+  const spellings = readSpellings(db)
+
   function read(dir: string): Dirent[] | null {
     try {
       return readdirSync(dir, { withFileTypes: true })
@@ -167,7 +171,8 @@ async function scan(): Promise<ScanStats> {
 
     const folderLicense = folder.license === UNKNOWN_LICENSE ? "" : folder.license
     const category = sheet?.category ?? folder.category
-    const creator = sheet?.creator ?? folder.creator
+    // A sheet that does not know the creator says nothing against the folder.
+    const creator = sheet?.creator && !/^(unknown creator|inconnu)$/i.test(sheet.creator) ? sheet.creator : folder.creator
     // Merged with the source of truth: a locked correction always wins.
     const meta = writeMeta(modelDir, {
       license: sheet?.license ?? nfo?.series ?? (folderLicense || fromName.license),
@@ -183,6 +188,9 @@ async function scan(): Promise<ScanStats> {
       if (!meta.locks.license && web.license) meta.license = web.license
       if (!meta.locks.tags && web.tags?.length) meta.tags = cleanTags([...(meta.tags ?? []), ...web.tags])
     }
+    const license = meta.license && !meta.locks.license ? spellings.get(meta.license) ?? meta.license : meta.license
+    const collection = web?.collection ?? sheet?.collection ?? folder.collection
+    const rawName = sheet?.name ?? folder.model
     if (meta.license) observations.set(meta.license.toLowerCase(), meta.license)
     else noLicense.push({ path: modelDir, name: folder.model })
 
@@ -194,9 +202,10 @@ async function scan(): Promise<ScanStats> {
         path: modelDir,
         category,
         creator: meta.creator ?? UNKNOWN_CREATOR,
-        collection: web?.collection ?? sheet?.collection ?? folder.collection,
-        name: web?.name ?? sheet?.name ?? folder.model,
-        license: meta.license ?? null,
+        collection,
+        // Models waiting to be identified keep their folder name: it is the only clue.
+        name: web?.name ?? (held ? rawName : cleanName(rawName, { license, creator: meta.creator, collection })),
+        license: license ?? null,
         character_name: meta.character ?? null,
         type: meta.type ?? null,
         completeness: sheet?.completeness ?? detectCompleteness({ files, referenceParts }),
@@ -273,6 +282,7 @@ async function scan(): Promise<ScanStats> {
     const state = db.prepare("INSERT INTO scan_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     const main = [...depths].sort((a, b) => b[1] - a[1])[0]
     if (main) state.run("model_depth", String(main[0]))
+    mergeSpellings(db, spellings)
     state.run("last_full_scan", new Date().toISOString().slice(0, 19).replace("T", " "))
   })()
 
@@ -280,6 +290,26 @@ async function scan(): Promise<ScanStats> {
   await suggestLicenses(noLicense)
 
   return { models: seen.size, files: fileCount, missing, durationMs: Date.now() - started }
+}
+
+const readSpellings = (db: Database.Database) => {
+  const row = db.prepare("SELECT value FROM scan_state WHERE key = 'license_spellings'").get() as { value: string } | undefined
+  return new Map<string, string>(row ? JSON.parse(row.value) : [])
+}
+/** “OPM” and “One Punch Man” are one license. A license typed by hand is left alone. */
+function mergeSpellings(db: Database.Database, before: Map<string, string>) {
+  const counts = db.prepare("SELECT license, COUNT(*) AS n FROM models WHERE license > '' AND missing_since IS NULL GROUP BY license").all() as Array<{ license: string; n: number }>
+  const now = licenseSpellings(counts)
+  const rows = db.prepare("SELECT id, path FROM models WHERE license = ? AND missing_since IS NULL")
+  for (const [from, to] of now) {
+    for (const m of rows.all(from) as Array<{ id: number; path: string }>) {
+      if (readMeta(m.path)?.locks.license) continue
+      db.prepare("UPDATE models SET license = ? WHERE id = ?").run(to, m.id)
+      indexModel(db, m.id)
+    }
+  }
+  const all = new Map([...[...before].map(([from, to]) => [from, now.get(to) ?? to] as const), ...now])
+  db.prepare("INSERT INTO scan_state (key, value) VALUES ('license_spellings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify([...all].filter(([a, b]) => a !== b)))
 }
 
 /** Last resort: AI suggestion (optional Ollama), capped per pass. */

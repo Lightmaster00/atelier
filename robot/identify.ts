@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, r
 import path from "node:path"
 import type Database from "better-sqlite3"
 import { getDb, getSetting } from "../shared/db"
+import { cleanName } from "../shared/names"
 import { certain, cleanTitle, creatorFromText, folderName, normalize, rank, recurringCreators, searchText } from "../shared/identify"
 import type { Candidate, Local, Scored } from "../shared/identify"
 import { findLicenseIssues } from "../shared/cleanup"
@@ -245,7 +246,7 @@ export function localIdentity(db: Database.Database, m: ModelRow): { creator: st
   const { creators, licenses } = knowledge(db)
   const suggestion = m.license ? licenses.get(m.license) : undefined
   return {
-    creator: known(m.creator) ?? creatorFromText(localOf(db, m), creators),
+    creator: known(m.creator) ?? creatorFromText(localOf(db, m), creators) ?? creatorFromText({ ...localOf(db, m), name: path.basename(m.path) }, creators),
     license: suggestion ?? m.license ?? "",
     doubtful: suggestion === null, // a counter (“235-250”), with nothing to put instead
   }
@@ -256,7 +257,7 @@ export function filingFor(m: ModelRow, id: { creator: string; license: string },
   // “03 - Gambody” or “02 - DC” were sorting folders: useless once the creator has its own.
   const c = m.collection ?? ""
   const useless = !c || GENERIC.test(c) || /^\d\d - /.test(c) || normalize(c).replace(/^\d+ /, "").replace(/^collection /, "") === normalize(id.creator) || normalize(c).replace(/^\d+ /, "").replaceAll(" ", "") === normalize(id.license).replaceAll(" ", "")
-  return { name: cleanTitle(title ?? "") || m.name, creator: id.creator, license: id.license, collection: useless ? "Uncategorized" : c }
+  return { name: cleanTitle(title ?? "") || cleanName(m.name, { license: id.license, creator: id.creator, collection: c }), creator: id.creator, license: id.license, collection: useless ? "Uncategorized" : c }
 }
 
 export interface StepResult { modelId: number; status: "done" | "proposed" | "nothing" | "waiting"; note?: string }
