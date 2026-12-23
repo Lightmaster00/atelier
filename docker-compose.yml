@@ -11,6 +11,8 @@ services:
       ATELIER_ARRIVEE_PATH: /data/library/arrivee
       ATELIER_DECOUPES_PATH: /data/library/decoupes
       ATELIER_APPDATA: /data/appdata
+      # 4 = Category/Creator/Collection/Model, 5 = Category/License/Creator/Collection/Model.
+      # Folders holding a model.json are always recognized, whatever their depth.
       ATELIER_MODEL_DEPTH: "4"
       # Optional Ollama (uncomment and adjust):
       # ATELIER_OLLAMA_URL: http://192.168.40.x:11434

@@ -2,7 +2,38 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.3.0 — December 23, 2026
+
+- **Assembled view**: every part of a model in one 3D view, STL, OBJ and 3MF. Parts exported in place are shown assembled, the others side by side; spread them apart, locate, hide or isolate one. Pre-supported copies and duplicate versions are left out by default.
+- **Choose** page: large pictures in random order, a shortlist shared by the household, then a comparison of height, parts, material, cost, stock and printers.
+- **Pictures drawn by the robot** for models without a photo.
+- **New interface**: five menu entries instead of eight, filters on the side, light and dark themes, phone layout, model page built around the 3D view.
+- Light previews are made in the background and stored in `appdata/previews` (about 0.5 MB per model). The library is only read. `ATELIER_PREVIEWS=off` turns them off. The model just opened, then the shortlist and the print queue, go first.
+- Binary STL files of any size are measured.
+- Fix: filament stock never appeared when printing on an FDM printer.
+
+## 0.2.0 — December 23, 2026
+
+### Library
+- **Five-level libraries** (`Category / License / Creator / Collection / Model`) are recognized next to the classic four levels; `ATELIER_LAYOUT` describes any other order. New arrivals are filed with the same levels as the rest of the library.
+- **`model.json` sheets** are read (license, creator, collection, type, characters, tags, NSFW flag, description, source). They are never modified.
+- **Whole library reachable**: total count, “show more”, sorting, tags, “without license / tag” filters, filters kept in the address. NSFW models are hidden until asked for.
+- **Bulk edit**: license, creator, type and tags on a selection or on every result.
+- **To clean up** page: suggested creators, doubtful licenses, probable duplicates (same 3D file sizes). No file is moved or deleted.
+- Dimensions and volumes are computed in the background, so the first inventory no longer waits for every mesh to be read.
+
+### Fixes
+- Files in sub-folders lost their folder: they could not be opened or exported, and variants were empty.
+- Thumbnails pointed to the wrong folder.
+- Manual corrections were overwritten in the database at the next scan.
+- Removed models stayed in the library; they are now hidden and come back with their history. An unmounted share hides nothing.
+- An orphan `.meta3d.json` made the scan fail.
+- Print queue and history entries lost their variant at every scan.
+- Quotes and other special characters in the search returned an error.
+- 3D engine: binary STL files whose header starts with “solid” were unreadable; text STL files had no volume; 3MF volumes were wrong and ignored scale, position and sub-objects; OBJ files with negative indices were unreadable. Every mesh is measured again in the background.
+- Counters such as “(235-250)” or “(2)” are no longer taken for licenses.
+
+## Unreleased (included in 0.2.0)
 
 ### Print queue and successful prints
 - **To print** page: a shared queue of models to print, with three statuses (to print, printing, done), a note and who added it. Add a model (or one variant) from its page; any signed-in account can use it.

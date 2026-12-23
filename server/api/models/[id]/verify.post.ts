@@ -1,4 +1,5 @@
 import { getDb } from "~~/shared/db"
+import { indexModel } from "~~/shared/library"
 import { writeMetaLocked, readMeta } from "../../../../robot/meta"
 
 /**
@@ -24,11 +25,7 @@ export default defineEventHandler(async (event) => {
     writeMetaLocked(model.path, { license })
     db.prepare("UPDATE models SET license = ?, verify_state = 'ok', verify_suggestion = NULL WHERE id = ?").run(license, id)
 
-    // Rafraîchit la recherche plein texte.
-    const row = db.prepare("SELECT name, character_name FROM models WHERE id = ?").get(id) as { name: string; character_name: string | null }
-    db.prepare("DELETE FROM models_fts WHERE model_id = ?").run(id)
-    db.prepare("INSERT INTO models_fts (model_id, title, license, character_name) VALUES (?, ?, ?, ?)")
-      .run(id, row.name, license, row.character_name ?? "")
+    indexModel(db, id)
     return { ok: true, license }
   }
 

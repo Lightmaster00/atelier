@@ -2,6 +2,7 @@ import Database from "better-sqlite3"
 import { mkdirSync } from "node:fs"
 import path from "node:path"
 import { ensurePrintQueue } from "./print-queue"
+import { ensureLibrary } from "./library"
 
 /**
  * SQLite database in appdata — an index rebuildable from the
@@ -215,6 +216,8 @@ function migrate(db: Database.Database) {
   try {
     db.exec("ALTER TABLE models ADD COLUMN verify_suggestion TEXT")
   } catch { /* already present */ }
+
+  ensureLibrary(db)
 }
 
 /** Key/value setting with a default. */

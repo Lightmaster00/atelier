@@ -16,6 +16,7 @@ const TYPE_RULES: Array<{ type: string; keywords: RegExp }> = [
 
 const CATEGORY_HINTS: Record<string, string> = {
   miniature: "Miniature JDR",
+  tabletop: "Miniature JDR",
   buste: "Buste",
   bust: "Buste",
   chibi: "Chibi",

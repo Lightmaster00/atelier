@@ -6,6 +6,7 @@ import { getDb } from "../shared/db"
 import { config } from "./config"
 import { extractFromFolderName, readInfoNfo } from "./licenses"
 import { classifyType } from "./types"
+import { configuredLayout, layoutFor, UNKNOWN_LICENSE } from "./layout"
 
 /**
  * Watched arrival folder: drop a .zip or a folder there;
@@ -21,13 +22,18 @@ const ARCHIVE_EXTS = new Set([".zip", ".rar", ".7z"])
 
 interface Proposal {
   category: string
+  license?: string
   creator: string
   collection: string
   name: string
 }
 
-/** Type → category of the existing library (Figure, Déco…). */
+/** Category folder already used for this type in the library, else a default. */
 function typeToCategory(type: string): string {
+  const row = getDb()
+    .prepare("SELECT category FROM models WHERE type = ? AND category != '' AND missing_since IS NULL GROUP BY category ORDER BY COUNT(*) DESC LIMIT 1")
+    .get(type) as { category: string } | undefined
+  if (row) return row.category
   return type === "Déco" ? "Déco" : "Figurine"
 }
 
@@ -64,15 +70,19 @@ function verifiedCopy(src: string, dest: string) {
   }
 }
 
+/** Same folder levels as the rest of the library (the depth seen by the last scan). */
+export function targetSegments(proposal: Proposal): string[] {
+  const seen = getDb().prepare("SELECT value FROM scan_state WHERE key = 'model_depth'").get() as { value: string } | undefined
+  const configured = configuredLayout()
+  const layout = (!config.layout && seen && layoutFor(Number(seen.value), configured)) || configured
+  const values = { ...proposal, license: proposal.license || UNKNOWN_LICENSE, model: proposal.name }
+  // A name is one folder: it can never climb out of the library.
+  return layout.map((field) => values[field].replace(/[/\\\0]/g, "-").replace(/^\.+$/, "-").trim() || "-")
+}
+
 /** Moves a folder into the library without overwriting anything. */
 function placeInLibrary(sourceDir: string, proposal: Proposal): { target: string; duplicate: boolean } {
-  const base = path.join(
-    config.libraryPath,
-    proposal.category,
-    proposal.creator,
-    proposal.collection,
-    proposal.name,
-  )
+  const base = path.join(config.libraryPath, ...targetSegments(proposal))
   let target = base
   let suffix = 2
   while (existsSync(target)) {
@@ -100,6 +110,7 @@ function propose(sourceRoot: string): Proposal & { confidence: "haute" | "basse"
 
   return {
     category: typeToCategory(classifyType("", name)),
+    license,
     creator: "Unknown Creator", // never guessed: the user fills it in via the queue
     collection: "Uncategorized",
     name,
@@ -211,7 +222,7 @@ export function processArrivalEntry(entryPath: string): { action: string; detail
   const duplicateOf = findDuplicate(hashes)
 
   const proposal = propose(workDir)
-  let { category, creator, collection, name } = proposal
+  const { category, license, creator, collection, name } = proposal
   let confidence = proposal.confidence
   if (duplicateOf) {
     // Doublon possible : jamais de rangement automatique, direction la file.
@@ -223,10 +234,10 @@ export function processArrivalEntry(entryPath: string): { action: string; detail
 
   if (confidence === "haute") {
     // Automatic tidying, never overwriting.
-    const { target, duplicate } = placeInLibrary(workDir, { category, creator, collection, name })
+    const { target, duplicate } = placeInLibrary(workDir, { category, license, creator, collection, name })
     db.prepare(
       "INSERT INTO tidy_queue (source_path, extracted_to, proposed_json, confidence, status, note, file_hashes_json) VALUES (?, ?, ?, 'haute', 'range', ?, ?) ON CONFLICT(source_path) DO UPDATE SET status = 'range', note = excluded.note, file_hashes_json = excluded.file_hashes_json",
-    ).run(entryPath, workDir, JSON.stringify({ category, creator, collection, name }), duplicate ? "possible duplicate: suffix added" : null, hashesJson)
+    ).run(entryPath, workDir, JSON.stringify({ category, license, creator, collection, name }), duplicate ? "possible duplicate: suffix added" : null, hashesJson)
     return { action: "auto-filed", detail: target }
   }
 
@@ -234,7 +245,7 @@ export function processArrivalEntry(entryPath: string): { action: string; detail
     `INSERT INTO tidy_queue (source_path, extracted_to, proposed_json, confidence, status, note, file_hashes_json)
      VALUES (?, ?, ?, 'basse', 'en_attente', ?, ?)
      ON CONFLICT(source_path) DO UPDATE SET proposed_json = excluded.proposed_json, note = excluded.note, file_hashes_json = excluded.file_hashes_json`,
-  ).run(entryPath, workDir, JSON.stringify({ category, creator, collection, name }), proposal.note ?? null, hashesJson)
+  ).run(entryPath, workDir, JSON.stringify({ category, license, creator, collection, name }), proposal.note ?? null, hashesJson)
   return { action: "mis en file « À ranger »" }
 }
 
