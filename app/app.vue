@@ -35,7 +35,7 @@ const SECTIONS = [
   { label: "nav.choose", pages: [["/choisir", "nav.choose"]] },
   { label: "nav.prints", pages: [["/a-imprimer", "nav.printQueue"], ["/historique", "nav.history"]] },
   { label: "nav.workshop", pages: [["/materiaux", "nav.materials"], ["/imprimantes", "nav.printers"]] },
-  { label: "nav.cleanup", pages: [["/a-nettoyer", "nav.cleanup"], ["/files", "nav.queues"]] },
+  { label: "nav.cleanup", pages: [["/a-nettoyer", "nav.cleanup"], ["/identifier", "nav.identify"], ["/files", "nav.queues"]] },
 ] as const
 const current = computed(() =>
   route.path.startsWith("/models/") ? SECTIONS[0] : SECTIONS.find((s) => s.pages.some(([to]) => to === route.path)) ?? null)

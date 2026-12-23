@@ -18,7 +18,8 @@ services:
       # ATELIER_OLLAMA_URL: http://192.168.40.x:11434
       # ATELIER_OLLAMA_MODEL: qwen2.5:3b
     volumes:
-      # Existing library (Unraid) — the app only writes .meta3d.json there.
+      # Existing library (Unraid) — the app writes .meta3d.json there, and moves
+      # models only from the “To identify” page (print/a-identifier → print/parts).
       - /mnt/user/medias/library/print:/data/library
       # Base SQLite, dictionnaire de licences, vignettes en cache.
       - /mnt/user/appdata/atelier:/data/appdata

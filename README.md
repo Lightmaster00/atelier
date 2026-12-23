@@ -20,6 +20,7 @@ shared/
   assembly.ts         Assembled or side by side, parts shown by default
   summary.ts          Size, material, cost and printers for one model
   library.ts          Search, filters, sorting, tags, 0.2 migrations
+  identify.ts         Matching rules: what is certain, what is a question
   cleanup.ts          “To clean up”: creators, licenses, probable duplicates
   geometry.ts         STL/OBJ/3MF → bounding box, volume, “does it fit”, max scale
 robot/
@@ -33,6 +34,8 @@ robot/
   types.ts            Classification (tabletop mini, bust, chibi, décor…)
   variants.ts         Recognized variants (Supported, SFW, scales 1/4–1/24…)
   completeness.ts     Complete / Incomplete x/y / numbered gaps / L-R pairs
+  sources.ts          Cults3D, MyMiniFactory, Thingiverse, SearXNG, link previews
+  identify.ts         Identification robot: search, filing, undo
   arrivee.ts          Arrival folder: zip extraction, auto-filing or queue
   meta.ts             .meta3d.json — source of truth, manual locks
 Dockerfile            One container: Nitro + robot
@@ -52,7 +55,24 @@ Before: adjust the paths in `docker-compose.yml` (library, arrival folder, appda
 - `/mnt/user/medias/library/print` → library + arrival folder
 - `/mnt/user/appdata/atelier` → SQLite database, license dictionary, cache
 
-The robot writes a hidden `.meta3d.json` in each model folder and feeds the SQLite index (rebuildable). It writes nothing else inside the library.
+The robot writes a hidden `.meta3d.json` in each model folder and feeds the SQLite index (rebuildable). It writes nothing else inside the library, unless the identification robot is switched on.
+
+### Identification robot
+
+*To clean up → To identify* looks models up on the internet, then renames and files them (`Category / License / Creator / Collection / Model`).
+
+1. Add at least one source on that page. Keys can also come from the environment.
+
+   | Source | What it needs | Environment |
+   | --- | --- | --- |
+   | Cults3D | nickname + API key | `ATELIER_CULTS_USER`, `ATELIER_CULTS_KEY` |
+   | MyMiniFactory | API key | `ATELIER_MMF_KEY` |
+   | Thingiverse | app token | `ATELIER_THINGIVERSE_TOKEN` |
+   | SearXNG (self-hosted) | its address, with `json` in `search.formats` of `settings.yml` | `ATELIER_SEARXNG_URL` |
+
+2. Pick a mode. Start with “suggests” to see what it finds.
+
+The names of your models are sent to the sources you configured, and to no one else. The robot adds one picture (`cover_web.*`) to models that have none. Models put in `a-identifier`, next to the library folder, are treated first.
 
 On first launch, the sign-in page offers to **create the administrator account** (guided setup). Members browse, print and record; the administrator manages printers, settings, materials and tidying. Per-device access tokens (`Settings` → API) let third-party tools and the future mobile app connect.
 

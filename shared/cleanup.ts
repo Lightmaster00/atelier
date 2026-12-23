@@ -24,8 +24,8 @@ export function ignored(db: Database.Database, kind: string): Set<string> {
 export function findDuplicates(db: Database.Database): DuplicateGroup[] {
   const skip = ignored(db, "duplicate")
   const rows = db.prepare(
-    `SELECT ${COLUMNS}, signature FROM models WHERE missing_since IS NULL AND signature IN (
-       SELECT signature FROM models WHERE missing_since IS NULL AND signature IS NOT NULL GROUP BY signature HAVING COUNT(*) > 1
+    `SELECT ${COLUMNS}, signature FROM models WHERE missing_since IS NULL AND held = 0 AND signature IN (
+       SELECT signature FROM models WHERE missing_since IS NULL AND held = 0 AND signature IS NOT NULL GROUP BY signature HAVING COUNT(*) > 1
      ) ORDER BY path`,
   ).all() as Array<CleanupModel & { signature: string }>
   const groups = new Map<string, DuplicateGroup>()
@@ -43,12 +43,12 @@ export function findDuplicates(db: Database.Database): DuplicateGroup[] {
 /** Unknown creators whose collection or name quotes a creator already in the library. */
 export function suggestCreators(db: Database.Database): { suggestions: Suggestion[]; unknown: number } {
   const known = (db.prepare(
-    "SELECT creator, COUNT(*) AS n FROM models WHERE missing_since IS NULL AND creator NOT IN ('', ?) GROUP BY creator",
+    "SELECT creator, COUNT(*) AS n FROM models WHERE missing_since IS NULL AND held = 0 AND creator NOT IN ('', ?) GROUP BY creator",
   ).all(UNKNOWN_CREATOR) as Array<{ creator: string; n: number }>)
     .map((c) => ({ creator: c.creator, key: normalize(c.creator) }))
     .filter((c) => c.key.length >= 4)
     .sort((a, b) => b.key.length - a.key.length) // the most precise name wins
-  const unknown = db.prepare(`SELECT ${COLUMNS} FROM models WHERE missing_since IS NULL AND (creator IS NULL OR creator IN ('', ?)) ORDER BY name`)
+  const unknown = db.prepare(`SELECT ${COLUMNS} FROM models WHERE missing_since IS NULL AND held = 0 AND (creator IS NULL OR creator IN ('', ?)) ORDER BY name`)
     .all(UNKNOWN_CREATOR) as CleanupModel[]
   const groups = new Map<string, CleanupModel[]>()
   for (const m of unknown) {
@@ -76,10 +76,12 @@ const ALIASES: Record<string, string> = {
   lol: "League of Legends", aot: "Attack on Titan", dc: "DC Comics", warhammer: "Warhammer 40K",
 }
 
-export function findLicenseIssues(db: Database.Database): LicenseIssue[] {
+/** `everything`: also the models set aside. */
+export function findLicenseIssues(db: Database.Database, everything = false): LicenseIssue[] {
+  const scope = everything ? "missing_since IS NULL" : "missing_since IS NULL AND held = 0"
   const skip = ignored(db, "license")
   const rows = db.prepare(
-    `SELECT license, COUNT(*) AS n FROM models WHERE missing_since IS NULL AND license IS NOT NULL AND license != '' GROUP BY license`,
+    `SELECT license, COUNT(*) AS n FROM models WHERE ${scope} AND license IS NOT NULL AND license != '' GROUP BY license`,
   ).all() as Array<{ license: string; n: number }>
   const byKey = rows.map((r) => ({ ...r, key: normalize(r.license) }))
   const issues: Array<Omit<LicenseIssue, "models">> = []
@@ -105,7 +107,7 @@ export function findLicenseIssues(db: Database.Database): LicenseIssue[] {
     ))
     if (close) issues.push({ license: r.license, suggestion: close.license, reason: "close" })
   }
-  const models = db.prepare(`SELECT ${COLUMNS} FROM models WHERE license = ? AND missing_since IS NULL ORDER BY name`)
+  const models = db.prepare(`SELECT ${COLUMNS} FROM models WHERE license = ? AND ${scope} ORDER BY name`)
   return issues
     .map((i) => ({ ...i, models: models.all(i.license) as CleanupModel[] }))
     .sort((a, b) => b.models.length - a.models.length || a.license.localeCompare(b.license))

@@ -1,3 +1,5 @@
+import path from "node:path"
+
 /**
  * Robot configuration — everything comes from the environment (settings),
  * no user-specific data in the code (open-source requirement).
@@ -7,6 +9,8 @@ export const config = {
   libraryPath: process.env.ATELIER_LIBRARY_PATH ?? "",
   /** Watched arrival folder, e.g. /data/library/arrivee */
   arriveePath: process.env.ATELIER_ARRIVEE_PATH ?? "",
+  /** Models set aside until the identification robot knows them. Default: “a-identifier” next to the library. */
+  identifyPath: process.env.ATELIER_IDENTIFY_PATH ?? (process.env.ATELIER_LIBRARY_PATH ? path.join(path.dirname(path.resolve(process.env.ATELIER_LIBRARY_PATH)), "a-identifier") : ""),
   /** SQLite database, thumbnails, license dictionary */
   appdata: process.env.ATELIER_APPDATA ?? "./appdata",
   /** Depth (in segments) of a model folder from the root.

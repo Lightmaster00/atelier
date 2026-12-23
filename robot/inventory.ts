@@ -13,7 +13,7 @@ import { classifyType } from "./types"
 import { recognizeVariant, ROOT_VARIANT } from "./variants"
 import { detectCompleteness, countReferenceParts, MESH_EXTS } from "./completeness"
 import { configuredLayout, fieldsFromPath, UNKNOWN_LICENSE } from "./layout"
-import { readSheet, SHEET_FILE } from "./sheet"
+import { cleanTags, cleanUrl, readSheet, SHEET_FILE } from "./sheet"
 import { suggestLicense } from "./ai"
 
 /**
@@ -80,6 +80,7 @@ export function scanLibrary(): Promise<ScanStats> {
 async function scan(): Promise<ScanStats> {
   const started = Date.now()
   const db = getDb()
+  const { since } = db.prepare("SELECT datetime('now', '+1 second') AS since").get() as { since: string }
   const layout = configuredLayout()
   const observations = new Map<string, string>() // observed license → canonical form
   const noLicense: Array<{ path: string; name: string }> = [] // candidates for AI suggestion
@@ -91,15 +92,15 @@ async function scan(): Promise<ScanStats> {
 
   const upsertModel = db.prepare(`
     INSERT INTO models (path, category, creator, collection, name, license, character_name, type, completeness,
-                        nsfw, description, source_url, total_size, mesh_count, signature, up_manual, added_at)
+                        nsfw, description, source_url, total_size, mesh_count, signature, up_manual, held, added_at)
     VALUES (@path, @category, @creator, @collection, @name, @license, @character_name, @type, @completeness,
-            @nsfw, @description, @source_url, @total_size, @mesh_count, @signature, @up_manual, datetime('now'))
+            @nsfw, @description, @source_url, @total_size, @mesh_count, @signature, @up_manual, @held, datetime('now'))
     ON CONFLICT(path) DO UPDATE SET
       category = excluded.category, creator = excluded.creator, collection = excluded.collection, name = excluded.name,
       license = excluded.license, character_name = excluded.character_name, type = excluded.type,
       completeness = excluded.completeness, nsfw = excluded.nsfw, description = excluded.description,
       source_url = excluded.source_url, total_size = excluded.total_size, mesh_count = excluded.mesh_count,
-      up_manual = excluded.up_manual,
+      up_manual = excluded.up_manual, held = excluded.held,
       render = CASE WHEN signature IS excluded.signature AND up_manual IS excluded.up_manual THEN render ELSE NULL END,
       signature = excluded.signature, missing_since = NULL, updated_at = datetime('now')
   `)
@@ -123,6 +124,8 @@ async function scan(): Promise<ScanStats> {
       return null
     }
   }
+
+  let held = 0 // 1 while reading the folder of models to identify
 
   async function walk(dir: string, segments: string[]) {
     const entries = read(dir)
@@ -173,6 +176,13 @@ async function scan(): Promise<ScanStats> {
       type: sheet?.type ?? classifyType(category, folder.model),
       tags: sheet?.tags?.length ? sheet.tags : undefined,
     })
+    // Found on the internet: wins over the sheet and the folder, never over a locked value.
+    const web = meta.web
+    if (web) {
+      if (!meta.locks.creator && web.creator) meta.creator = web.creator
+      if (!meta.locks.license && web.license) meta.license = web.license
+      if (!meta.locks.tags && web.tags?.length) meta.tags = cleanTags([...(meta.tags ?? []), ...web.tags])
+    }
     if (meta.license) observations.set(meta.license.toLowerCase(), meta.license)
     else noLicense.push({ path: modelDir, name: folder.model })
 
@@ -184,18 +194,19 @@ async function scan(): Promise<ScanStats> {
         path: modelDir,
         category,
         creator: meta.creator ?? UNKNOWN_CREATOR,
-        collection: sheet?.collection ?? folder.collection,
-        name: sheet?.name ?? folder.model,
+        collection: web?.collection ?? sheet?.collection ?? folder.collection,
+        name: web?.name ?? sheet?.name ?? folder.model,
         license: meta.license ?? null,
         character_name: meta.character ?? null,
         type: meta.type ?? null,
         completeness: sheet?.completeness ?? detectCompleteness({ files, referenceParts }),
         nsfw: sheet?.nsfw ? 1 : 0,
-        description: sheet?.description ?? null,
-        source_url: sheet?.sourceUrl ?? null,
+        description: web?.description ?? sheet?.description ?? null,
+        source_url: cleanUrl(web?.source_url) ?? sheet?.sourceUrl ?? null,
         total_size: files.reduce((sum, f) => sum + f.size, 0),
         mesh_count: files.filter((f) => MESH_EXTS.has(f.ext)).length,
         signature: meshSignature(files),
+        held,
         up_manual: meta.locks.up && isUp(meta.up) ? meta.up : null,
       })
       const { id } = getModelId.get(modelDir) as { id: number }
@@ -226,23 +237,30 @@ async function scan(): Promise<ScanStats> {
     })()
 
     seen.add(modelDir)
-    depths.set(segments.length, (depths.get(segments.length) ?? 0) + 1)
+    if (!held) depths.set(segments.length, (depths.get(segments.length) ?? 0) + 1)
     fileCount += files.length
   }
 
   const root = path.resolve(config.libraryPath)
   await walk(root, [])
+  const inLibrary = seen.size
+  const waiting = config.identifyPath && path.resolve(config.identifyPath)
+  if (waiting && existsSync(waiting) && !`${waiting}${path.sep}`.startsWith(root + path.sep)) {
+    held = 1
+    await walk(waiting, [])
+  }
 
   // An unmounted share looks like an empty library: never hide everything because of it.
-  const known = db.prepare("SELECT id, path FROM models WHERE missing_since IS NULL").all() as Array<{ id: number; path: string }>
-  if (seen.size === 0 && (known.length > 0 || unreadable.length > 0)) {
+  const known = db.prepare("SELECT id, path, held, updated_at FROM models WHERE missing_since IS NULL").all() as Array<{ id: number; path: string; held: number; updated_at: string }>
+  if (inLibrary === 0 && (known.some((m) => !m.held) || unreadable.length > 0)) {
     throw new Error(`no model found in ${root} — share not mounted?`)
   }
   const hide = db.prepare("UPDATE models SET missing_since = datetime('now') WHERE id = ?")
   let missing = 0
   db.transaction(() => {
     for (const m of known) {
-      if (seen.has(m.path) || unreadable.some((u) => (m.path + path.sep).startsWith(u))) continue
+      // Moved while the scan was running: still there under its new path.
+      if (seen.has(m.path) || m.updated_at >= since || unreadable.some((u) => (m.path + path.sep).startsWith(u))) continue
       hide.run(m.id)
       missing++
     }

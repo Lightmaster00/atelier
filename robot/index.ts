@@ -1,6 +1,7 @@
 import { assertConfig, config } from "./config"
 import { scanLibrary } from "./inventory"
 import { computeGeometry, prunePreviews } from "./previews"
+import { identifyLoop } from "./identify"
 import { scanArrivee } from "./arrivee"
 
 /**
@@ -63,6 +64,7 @@ async function main() {
     runArrivee()
   }, DAY)
 
+  void identifyLoop()
   console.log("[robot] loop running, next full pass in 24 h")
 
   // Dimensions, volumes, previews and pictures: in the background, in short slices, so a first

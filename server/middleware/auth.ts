@@ -17,6 +17,7 @@ const ADMIN_WRITE_PREFIXES = [
   "/api/spoolman",
   "/api/materials",
   "/api/queue/tidy",
+  "/api/identify",
   "/api/scan",
   "/api/auth/token",
 ]

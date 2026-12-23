@@ -7,7 +7,7 @@ export default defineEventHandler(() => {
     db
       .prepare(
         `SELECT ${col} AS value, COUNT(*) AS count FROM models
-         WHERE ${col} IS NOT NULL AND ${col} != '' AND missing_since IS NULL GROUP BY ${col} ORDER BY ${col} COLLATE NOCASE`,
+         WHERE ${col} IS NOT NULL AND ${col} != '' AND missing_since IS NULL AND held = 0 GROUP BY ${col} ORDER BY ${col} COLLATE NOCASE`,
       )
       .all()
   return {
@@ -17,8 +17,8 @@ export default defineEventHandler(() => {
     completions: facet("completeness"),
     tags: db.prepare(
       `SELECT t.tag AS value, COUNT(*) AS count FROM model_tags t JOIN models m ON m.id = t.model_id
-       WHERE m.missing_since IS NULL GROUP BY t.tag ORDER BY t.tag`,
+       WHERE m.missing_since IS NULL AND held = 0 GROUP BY t.tag ORDER BY t.tag`,
     ).all(),
-    nsfw: (db.prepare("SELECT COUNT(*) AS n FROM models WHERE nsfw = 1 AND missing_since IS NULL").get() as { n: number }).n,
+    nsfw: (db.prepare("SELECT COUNT(*) AS n FROM models WHERE nsfw = 1 AND missing_since IS NULL AND held = 0").get() as { n: number }).n,
   }
 })

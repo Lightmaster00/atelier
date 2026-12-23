@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, statSync } from "node:fs"
 import path from "node:path"
+import { config } from "../../robot/config"
 import { contentDisposition } from "~~/shared/content-disposition"
 
 const MIME: Record<string, string> = {
@@ -19,7 +20,8 @@ export default defineEventHandler((event) => {
 
   const root = path.resolve(process.env.ATELIER_LIBRARY_PATH ?? "")
   const abs = path.resolve(root, requested)
-  if (!root || !abs.startsWith(root + path.sep)) {
+  const allowed = [root, config.identifyPath && path.resolve(config.identifyPath)].some((r) => r && r !== path.sep && abs.startsWith(r + path.sep))
+  if (!process.env.ATELIER_LIBRARY_PATH || !allowed) {
     throw createError({ statusCode: 403, statusMessage: "path outside the library" })
   }
   if (!existsSync(abs) || !statSync(abs).isFile()) {
