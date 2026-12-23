@@ -72,7 +72,7 @@ The robot writes a hidden `.meta3d.json` in each model folder and feeds the SQLi
 
 2. Pick a mode. Start with “suggests” to see what it finds.
 
-The names of your models are sent to the sources you configured, and to no one else. The robot adds one picture (`cover_web.*`) to models that have none. Models put in `a-identifier`, next to the library folder, are treated first.
+The names of your models are sent to the sources you configured, and to no one else. The robot adds one picture (`cover_web.*`) to models that have none. Models put in `a-identifier`, next to the library folder, are treated first: mount the folder that contains both (`/data/library`), not `parts` alone.
 
 On first launch, the sign-in page offers to **create the administrator account** (guided setup). Members browse, print and record; the administrator manages printers, settings, materials and tidying. Per-device access tokens (`Settings` → API) let third-party tools and the future mobile app connect.
 
