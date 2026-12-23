@@ -11,7 +11,7 @@ const busy = computed(() => data.value && (data.value.queue.length || data.value
 
 <template>
   <div v-if="data">
-    <div v-if="busy" class="bench mat ruled along">
+    <div v-if="busy" class="bench">
       <section v-if="data.queue.length">
         <h2><NuxtLink to="/a-imprimer">{{ t("nav.printQueue") }}</NuxtLink> <span class="num">{{ data.counts.queue }}</span></h2>
         <ul><li v-for="q in data.queue" :key="q.id"><NuxtLink :to="`/models/${q.model_id}`"><ModelPicture :cover="q.cover" :drawing="q.drawing" /><span>{{ q.name }}<small v-if="q.status === 'en_cours'">{{ t("queue.status.en_cours") }}</small></span></NuxtLink></li></ul>
@@ -24,7 +24,7 @@ const busy = computed(() => data.value && (data.value.queue.length || data.value
         <h2>{{ t("bench.watch") }}</h2>
         <ul class="notes">
           <li v-if="data.counts.waiting"><NuxtLink to="/identifier">{{ t("browse.waiting", { n: data.counts.waiting.toLocaleString() }) }}</NuxtLink></li>
-          <li v-for="s in data.low_stock" :key="s.id"><NuxtLink to="/materiaux"><i :style="{ background: s.color_hex ? `#${s.color_hex.replace('#', '')}` : 'var(--mat-muted)' }" />{{ t("bench.low", { what: [s.material, s.color_name].filter(Boolean).join(" "), n: Math.round(s.remaining), unit: s.technology === "filament" ? "g" : "ml" }) }}</NuxtLink></li>
+          <li v-for="s in data.low_stock" :key="s.id"><NuxtLink to="/materiaux"><i :style="{ background: s.color_hex ? `#${s.color_hex.replace('#', '')}` : 'var(--muted)' }" />{{ t("bench.low", { what: [s.material, s.color_name].filter(Boolean).join(" "), n: Math.round(s.remaining), unit: s.technology === "filament" ? "g" : "ml" }) }}</NuxtLink></li>
           <li v-if="data.drawing_left">{{ t("bench.drawing", { n: data.drawing_left.toLocaleString() }) }}</li>
         </ul>
       </section>
@@ -37,21 +37,22 @@ const busy = computed(() => data.value && (data.value.queue.length || data.value
 </template>
 
 <style scoped>
-.bench { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.4rem 2.2rem; padding: 1.6rem 1.4rem 1.4rem; border-radius: 6px; margin-bottom: 1.6rem; }
+.bench > section { background: var(--panel); border-radius: var(--r-l); padding: 1.1rem 1.2rem 1.2rem; }
+.bench { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.9rem; border-radius: var(--r-l); margin-bottom: 1.6rem; }
 .bench h2 { margin: 0 0 0.7rem; font-size: 1rem; }
-.bench h2 .num { color: var(--mat-muted); font-weight: 400; margin-left: 0.3rem; }
-.bench a { color: var(--mat-text); }
+.bench h2 .num { color: var(--muted); font-weight: 400; margin-left: 0.3rem; }
+.bench a { color: var(--text); }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
 li a { display: flex; gap: 0.7rem; align-items: center; line-height: 1.25; }
-li small { display: block; color: var(--mark); }
-li .picture { width: 2.4rem; border-radius: 3px; flex: none; }
+li small { display: block; color: var(--accent); }
+li .picture { width: 2.4rem; border-radius: var(--r-s); flex: none; }
 .faces { display: grid; grid-template-columns: repeat(5, minmax(0, 5rem)); gap: 0.45rem; }
-.faces .picture { border-radius: 3px; }
-.notes { color: var(--mat-muted); }
-.notes i { width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.4); flex: none; }
+.faces .picture { border-radius: var(--r-s); }
+.notes { color: var(--muted); }
+.notes i { width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 1px solid var(--border); flex: none; }
 .recent h2 { margin-top: 0; }
 .rail { display: grid; grid-auto-flow: column; grid-auto-columns: 8.4rem; gap: 0.8rem; overflow-x: auto; padding-bottom: 0.6rem; scrollbar-width: thin; }
 .rail a { color: var(--text); font-size: 0.9rem; line-height: 1.25; overflow-wrap: anywhere; }
-.rail .picture { border-radius: 4px; background: var(--panel); margin-bottom: 0.4rem; }
+.rail .picture { border-radius: var(--r-m); background: var(--panel); margin-bottom: 0.4rem; }
 .rail strong { font-weight: 560; }
 </style>

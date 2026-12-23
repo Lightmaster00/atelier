@@ -109,7 +109,7 @@ onBeforeUnmount(() => cleanup?.())
 
 <template>
   <div style="position: relative">
-    <canvas ref="canvasRef" style="width: 100%; height: 420px; display: block; background: var(--panel-2); border-radius: 8px"></canvas>
+    <canvas ref="canvasRef" style="width: 100%; height: 420px; display: block; background: var(--panel-2); border-radius: var(--r-l)"></canvas>
     <p v-if="loading" class="small muted" style="position: absolute; top: 0.5rem; left: 0.7rem">{{ t("viewer.loadingMesh") }}</p>
     <p v-if="error" class="small" style="color: var(--bad); position: absolute; top: 0.5rem; left: 0.7rem">{{ error }}</p>
     <p class="small muted" style="margin: 0.3rem 0 0">{{ t("viewer.hint") }}</p>

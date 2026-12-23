@@ -199,13 +199,13 @@ summary { cursor: pointer; }
 .result { flex-basis: 100%; margin: 0; }
 .item { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 1.2rem; }
 .mine { display: flex; flex-direction: column; gap: 0.35rem; overflow-wrap: anywhere; }
-.mine :deep(.picture) { border-radius: 8px; }
+.mine :deep(.picture) { border-radius: var(--r-l); }
 .path { overflow-wrap: anywhere; }
 .candidates { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 0.7rem; margin-bottom: 0.9rem; }
 .candidate { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .candidate button { display: flex; flex-direction: column; gap: 0.25rem; align-items: stretch; text-align: left; padding: 0.4rem; height: 100%; white-space: normal; overflow-wrap: anywhere; }
 .candidate.on button { outline: 2px solid var(--accent); background: var(--accent-soft); }
-.candidate img, .none { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 5px; background: var(--panel-2); }
+.candidate img, .none { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-m); background: var(--panel-2); }
 .none { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.8rem; text-align: center; }
 .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.88rem; }
 .file { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }

@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.6.1 — December 24, 2026
+
+- New colours and shapes on the same layout: white panels on light grey, a floating navigation, rounder corners, a touch of blue, models lit on a neutral backdrop. The dark theme follows. New typeface (Onest).
+
 ## 0.6.0 — December 24, 2026
 
 A new interface, built around the model maker's cutting mat.

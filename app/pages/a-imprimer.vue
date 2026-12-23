@@ -77,12 +77,12 @@ const clearDone = () => act(() => $fetch("/api/print-queue/done", { method: "DEL
 section { max-width: 62rem; }
 header { display: flex; align-items: center; justify-content: space-between; }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; gap: 1.1rem; align-items: center; background: var(--panel); border-radius: 6px; padding: 0.6rem 1rem 0.6rem 0.6rem; }
-.pic .picture { border-radius: 4px; }
+li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; gap: 1.1rem; align-items: center; background: var(--panel); border-radius: var(--r-l); padding: 0.6rem 1rem 0.6rem 0.6rem; }
+.pic .picture { border-radius: var(--r-m); }
 li a strong { color: var(--text); font-size: 1.05rem; margin-right: 0.6rem; }
 li p { margin: 0.2rem 0; }
 li div:not(.acts) > .small:last-child { display: block; }
-.en_cours li { grid-template-columns: 9rem minmax(0, 1fr) auto; box-shadow: inset 4px 0 0 var(--mark); padding-left: 1rem; }
+.en_cours li { grid-template-columns: 9rem minmax(0, 1fr) auto; outline: 2px solid var(--accent); }
 .fait li { background: none; border: 1px solid var(--border); grid-template-columns: 3.4rem minmax(0, 1fr) auto; }
 .acts { display: flex; gap: 0.4rem; align-items: center; }
 @media (max-width: 700px) { li, .en_cours li { grid-template-columns: 4.5rem minmax(0, 1fr); } .acts { grid-column: 1 / -1; } .acts .primary { flex: 1; } }

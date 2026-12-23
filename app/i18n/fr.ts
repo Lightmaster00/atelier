@@ -17,7 +17,7 @@ export default {
   "nav.printers": "Imprimantes",
   "nav.printQueue": "À imprimer",
   "nav.history": "Historique",
-  "nav.queues": "Arrivées et vérifications",
+  "nav.queues": "Arrivées",
   "nav.settings": "Réglages",
   "auth.logout": "Déconnexion",
   "lang.switch": "Langue",

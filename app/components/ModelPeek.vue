@@ -55,11 +55,11 @@ async function queue() {
 </template>
 
 <style scoped>
-.peek { position: sticky; top: 1.6rem; max-height: calc(100vh - 3.2rem); overflow-y: auto; background: var(--panel); border-radius: 6px; padding: 1rem; scrollbar-width: thin; }
+.peek { position: sticky; top: 1.6rem; max-height: calc(100vh - 3.2rem); overflow-y: auto; background: var(--panel); border-radius: var(--r-l); padding: 1rem; scrollbar-width: thin; }
 .shut { position: absolute; z-index: 1; top: 1.4rem; right: 1.4rem; padding: 0.4rem; border: 0; }
-.peek > .picture { border-radius: 4px; }
+.peek > .picture { border-radius: var(--r-m); }
 .strip { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 4px; }
-.strip button { padding: 0; border: 0; border-radius: 3px; overflow: hidden; opacity: 0.65; }
+.strip button { padding: 0; border: 0; border-radius: var(--r-s); overflow: hidden; opacity: 0.65; }
 .strip button[aria-pressed="true"] { opacity: 1; outline: 2px solid var(--accent); }
 .strip img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
 h2 { font-size: 1.3rem; line-height: 1.2; margin: 0.9rem 0 0.2rem; overflow-wrap: anywhere; }

@@ -14,10 +14,10 @@ const box = computed(() => {
 </script>
 
 <template>
-  <svg viewBox="0 0 260 260" class="mat" aria-hidden="true">
-    <path :d="box.bed" fill="rgb(243 220 85 / .16)" stroke="var(--mark)" stroke-width="1.5" /><path :d="box.grid" stroke="var(--mark)" stroke-width=".7" opacity=".5" fill="none" />
-    <path :d="box.posts + box.top" fill="none" stroke="var(--mat-text)" stroke-width="1" opacity=".75" />
+  <svg viewBox="0 0 260 260" class="scene" aria-hidden="true">
+    <path :d="box.bed" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" /><path :d="box.grid" stroke="var(--accent)" stroke-width=".7" opacity=".5" fill="none" />
+    <path :d="box.posts + box.top" fill="none" stroke="var(--scene-text)" stroke-width="1" opacity=".75" />
   </svg>
 </template>
 
-<style scoped>svg { display: block; width: 100%; aspect-ratio: 1; border-radius: 4px; }</style>
+<style scoped>svg { display: block; width: 100%; aspect-ratio: 1; border-radius: var(--r-m); }</style>

@@ -34,12 +34,12 @@ function notice(m: CardModel): { cls: string; label: string } | null {
 .face { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; text-decoration: none; }
 .face:hover { text-decoration: none; }
 .face:hover strong { color: var(--accent); }
-.picture { border-radius: 4px; background: var(--panel); }
+.picture { border-radius: var(--r-m); background: var(--panel); }
 .face strong { display: block; margin-top: 0.5rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .card.open .face:focus-visible { outline: none; }
 .card.open .picture { outline: 3px solid var(--accent); outline-offset: 2px; }
-.card.picked .picture { outline: 3px solid var(--mark); outline-offset: 2px; }
-.keep { position: absolute; top: 0.45rem; right: 0.45rem; padding: 0.42rem; border: 0; border-radius: 4px; background: var(--panel); color: var(--muted); opacity: 0; }
+.card.picked .picture { outline: 3px solid var(--accent); outline-offset: 2px; }
+.keep { position: absolute; top: 0.45rem; right: 0.45rem; padding: 0.42rem; border: 0; border-radius: var(--r-m); background: var(--panel); color: var(--muted); opacity: 0; }
 .card:hover .keep, .keep:focus-visible, .keep[aria-pressed="true"] { opacity: 1; }
 .keep[aria-pressed="true"] { color: var(--accent); }
 @media (hover: none) { .keep { opacity: 1; } }

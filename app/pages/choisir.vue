@@ -159,15 +159,15 @@ onMounted(async () => {
 .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.6rem 1.2rem; }
 .wall article { display: flex; flex-direction: column; min-width: 0; }
 .wall a { color: var(--text); margin-top: 0.5rem; overflow-wrap: anywhere; }
-.pick { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: none; }
+.pick { position: relative; padding: 0; border: 2px solid transparent; border-radius: var(--r-l); overflow: hidden; background: none; }
 .kept .pick { border-color: var(--accent); }
 .pick .picture { background: var(--panel); }
-.heart { position: absolute; right: 0.6rem; bottom: 0.6rem; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; background: var(--panel); color: var(--accent); border-radius: 4px; }
+.heart { position: absolute; right: 0.6rem; bottom: 0.6rem; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; background: var(--panel); color: var(--accent); border-radius: var(--r-m); }
 .table { overflow-x: auto; }
 .table td, .table th { vertical-align: top; min-width: 200px; max-width: 260px; }
 .table th { min-width: 130px; position: sticky; left: 0; background: var(--bg); z-index: 1; }
 .heads a { display: grid; gap: 0.5rem; color: var(--text); }
-.heads .picture { border-radius: 8px; }
+.heads .picture { border-radius: var(--r-l); }
 .bad { color: var(--bad); }
 .acts button { margin: 0 0.4rem 0.4rem 0; }
 @media (max-width: 820px) { .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.7rem; } .table td { min-width: 160px; } .table th { min-width: 95px; } }
