@@ -1,4 +1,6 @@
 import type Database from "better-sqlite3"
+import path from "node:path"
+import { UNIVERSES, universeOf } from "./names"
 
 /**
  * Library queries shared by the API, the robot and the tests:
@@ -25,6 +27,8 @@ export function ensureLibrary(db: Database.Database) {
   addColumn(db, "models", "render TEXT") // picture drawn from the previews
   addColumn(db, "models", "up TEXT") // axis pointing up, found by the robot
   addColumn(db, "models", "up_manual TEXT") // the same, chosen by hand (kept in .meta3d.json)
+  const fresh = !(db.prepare("PRAGMA table_info(models)").all() as Array<{ name: string }>).some((c) => c.name === "universe")
+  addColumn(db, "models", "universe TEXT") // family of its license: comics, games, anime… (shared/names.ts)
   addColumn(db, "models", "held INTEGER NOT NULL DEFAULT 0") // set aside, waiting to be identified
   db.exec(`
     CREATE TABLE IF NOT EXISTS identify_jobs (
@@ -85,18 +89,25 @@ export function ensureLibrary(db: Database.Database) {
       `)
       for (const { id } of db.prepare("SELECT id FROM models").all() as Array<{ id: number }>) indexModel(db, id)
     })()
+  } else if (fresh) {
+    db.transaction(() => { for (const { id } of db.prepare("SELECT id FROM models").all() as Array<{ id: number }>) indexModel(db, id) })()
   }
 }
 
 /** Refreshes one model in the full-text index (its rowid is the model id). */
 export function indexModel(db: Database.Database, id: number) {
   db.prepare("DELETE FROM models_fts WHERE rowid = ?").run(id)
+  const m = db.prepare("SELECT name, path, license FROM models WHERE id = ?").get(id) as { name: string; path: string; license: string | null } | undefined
+  if (!m) return
+  db.prepare("UPDATE models SET universe = ? WHERE id = ?").run(universeOf(m.license), id)
+  // The folder name stays searchable next to the clean one.
+  const folder = path.basename(m.path)
   db.prepare(
     `INSERT INTO models_fts (rowid, model_id, title, license, character_name, creator, collection, tags)
-     SELECT m.id, m.id, m.name, COALESCE(m.license, ''), COALESCE(m.character_name, ''), COALESCE(m.creator, ''),
+     SELECT m.id, m.id, ?, COALESCE(m.license, ''), COALESCE(m.character_name, ''), COALESCE(m.creator, ''),
             COALESCE(m.collection, ''), COALESCE((SELECT group_concat(tag, ' ') FROM model_tags WHERE model_id = m.id), '')
      FROM models m WHERE m.id = ?`,
-  ).run(id)
+  ).run(folder === m.name ? m.name : `${m.name} ${folder}`, id)
 }
 
 export function setTags(db: Database.Database, id: number, tags: string[]) {
@@ -127,6 +138,26 @@ function shuffled(seed: string): string {
   return `((m.id * 7919 + ${n}) * 104729) % 1000003, m.id`
 }
 
+export interface Group { value: string; count: number; universe: string; model_id: number; path: string; image: string | null; render: string | null }
+const GROUPS = ["license", "creator", "collection", "category"] as const
+export type GroupBy = (typeof GROUPS)[number]
+export const isGroupBy = (v: unknown): v is GroupBy => GROUPS.includes(v as GroupBy)
+
+/** Folders of the library page: how many models, and the best picture to stand for them. */
+export function groups(db: Database.Database, by: GroupBy, query: Record<string, unknown>): Group[] {
+  const { where, params } = buildFilter(query)
+  return (db.prepare(
+    `WITH pictures AS (SELECT model_id, MIN(rel_path) AS image FROM model_files WHERE is_image = 1 GROUP BY model_id),
+     ranked AS (
+       SELECT COALESCE(m.${by}, '') AS value, m.universe, m.id AS model_id, m.path, p.image, m.render,
+              COUNT(*) OVER (PARTITION BY COALESCE(m.${by}, '')) AS count,
+              ROW_NUMBER() OVER (PARTITION BY COALESCE(m.${by}, '') ORDER BY m.nsfw, p.image IS NULL, m.render IS NULL, m.total_size DESC, m.id) AS rank
+       FROM models m LEFT JOIN pictures p ON p.model_id = m.id WHERE ${where}
+     )
+     SELECT value, count, universe, model_id, path, image, render FROM ranked WHERE rank = 1 ORDER BY count DESC, value COLLATE NOCASE`,
+  ).all(...params) as Group[]).map((g) => ({ ...g, universe: UNIVERSES.includes(g.universe as never) ? g.universe : "other" }))
+}
+
 export function buildFilter(query: Record<string, unknown>): { where: string; params: unknown[]; order: string } {
   const get = (key: string) => (typeof query[key] === "string" ? (query[key] as string).trim() : "")
   // Models set aside have their own page.
@@ -144,7 +175,7 @@ export function buildFilter(query: Record<string, unknown>): { where: string; pa
       params.push(like, like, like)
     }
   }
-  for (const column of ["license", "creator", "type", "completeness"]) {
+  for (const column of ["license", "creator", "type", "completeness", "category", "collection", "universe"]) {
     const value = get(column)
     if (value === NONE) where.push(column === "creator" ? `(m.creator IS NULL OR m.creator IN ('', '${UNKNOWN_CREATOR}'))` : `(m.${column} IS NULL OR m.${column} = '')`)
     else if (value) { where.push(`m.${column} = ?`); params.push(value) }

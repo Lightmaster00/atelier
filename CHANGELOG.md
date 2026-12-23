@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.5.0 — December 23, 2026
+
+The library is no longer one long list.
+
+- **Library page by folders**: categories as tabs, then licenses with a picture, sorted by family (comics, video games, anime, films and series, tabletop, myths, original creations). Original creations are sorted by creator. Also: by creator, or every model as before.
+- Inside a creator or a license, its collections are one click away.
+- **Readable names**: “3DMomoji - Naruto-Kushina SFW&NSFW” is shown as “Kushina”, “Ebon Hawk - Gambody” as “Ebon Hawk”. Folders and files are not renamed, and the folder name stays searchable.
+- Several spellings of one license (“OPM” / “One Punch Man”) are grouped. A license typed by hand is left alone.
+- A `model.json` that says “Unknown Creator” no longer hides the creator given by the folder.
+- API: `GET /api/browse`, and `category`, `collection`, `universe` filters on `/api/models`.
+
 ## 0.4.1 — December 23, 2026
 
 Tuned on real searches.
