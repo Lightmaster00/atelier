@@ -2,8 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.4.1 — December 23, 2026
 
+Tuned on real searches.
+
+- **Identification robot**: the artist is read in the summary of Cults3D and MakerWorld results; lists, profiles and other people's prints are no longer taken for model pages; titles lose the shop's decoration; a page renamed since is still recognized by its address.
+- A creator signing without a dash (“Do3D Crane Gauntlet”, “Cleopatra CA3D”) is recognized.
 - The version returned by `/api/health` and the API description is the real one (0.4.0 answered “0.3.0”).
 - **Unraid template**: a single “3D folder” path (the folder that contains `parts`) replaces the separate library, arrival and sliced-files paths. With separate paths, the container could not see `a-identifier`, and filing a model copied it instead of moving it. Already installed: replace the “Library (parts)” path by one path, container side `/data/library`, host side the folder that contains `parts`.
 

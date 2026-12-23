@@ -49,9 +49,13 @@ export function score(local: Local, c: Candidate): Scored {
   const own = [...(local.creator ? words(local.creator) : []), ...(c.creator ? words(c.creator) : [])]
   const strip = (list: string[]) => list.filter((w) => !franchise.some((f) => looseEqual(f, w)) && !own.some((o) => looseEqual(o, w)))
   // A name made only of its franchise (“Star Wars”) keeps its words.
-  const a = strip(words(local.name)), b = strip(words(c.title))
-  const common = shared(a, b)
-  const title = a.length && b.length ? 0.5 * ((2 * common) / (a.length + b.length)) + 0.5 * (common / a.length) : 0
+  const a = strip(words(local.name))
+  const closeness = (other: string) => {
+    const b = strip(words(other)), common = shared(a, b)
+    return a.length && b.length ? 0.5 * ((2 * common) / (a.length + b.length)) + 0.5 * (common / a.length) : 0
+  }
+  // The address keeps the first title of a page that was since renamed or translated.
+  const title = Math.max(closeness(c.title), closeness(slugOf(c.url)))
 
   const text = [local.name, local.collection ?? "", ...local.files.slice(0, 200)].join(" / ")
   const known = !!(c.creator && local.creator && sameCreator(local.creator, c.creator))
@@ -123,14 +127,26 @@ export function creatorFromText(local: Local, known: string[]): string | null {
     const hit = end && sorted.find((c) => compact(c) === compact(end))
     if (hit) return hit
   }
+  // “Do3D Crane Gauntlet”, “Cleopatra CA3D”: no dash, but a signature that is no ordinary word.
+  const all = normalize(local.name).split(" ")
+  const signature = (w: string) => w.length >= 4 && ((/\d/.test(w) && /\p{L}/u.test(w)) || w.length >= 12)
+  for (const w of [all[0]!, all.at(-1)!]) {
+    if (all.length < 2 || !signature(w)) continue
+    const hit = sorted.find((c) => compact(c) === w) ?? sorted.find((c) => normalize(c).split(" ")[0] === w)
+    if (hit) return hit
+  }
   return null
 }
 
+const SHOPS = "cults ?3d|cults|printables(?:\\.com)?|thingiverse|makerworld|my ?mini ?factory|cgtrader|gambody|patreon|gumroad|thangs|artstation"
+const TAIL = new RegExp(`\\s*(?:[|・:]|\\s[-–])\\s*(?:(?:${SHOPS})\\b.*|download .*|(?:free )?(?:stl|3mf|obj|3d)(?: (?:stl|3mf))? (?:files?|models?|print(?:ing|able)?)\\b.*|free 3d .*|\\.{3})$`, "i")
 /** Official title without the shop's decoration. */
 export function cleanTitle(title: string): string {
+  title = title.replace(/[⭐★✨🔥]/gu, "").trim()
+  for (let before = ""; before !== title;) { before = title; title = title.replace(TAIL, "").replace(/\s*(\.{3}|…)$/, "").trim() }
   return title
     .replace(/\s*[|・]\s*(cults|printables(\.com)?|thingiverse|makerworld|myminifactory|cgtrader|gambody|patreon|gumroad|download .*)\b.*$/i, "")
-    .replace(/^(3d (printable|print|file|model)s?|stl file|free stl)\s+/i, "")
+    .replace(/^(3d (printable|print|file|model)s?|stl file|free stl|fichier stl)\s+/i, "")
     .replace(/\s+[-–]?\s*(free )?(3d print(ing|able)?|stl)( (files?|models?|figurine|miniature|assembly))*\s*$/i, "")
     .replace(/\s+/g, " ").trim().slice(0, 120)
 }
@@ -140,11 +156,20 @@ export function folderName(name: string): string {
   return name.normalize("NFC").replace(/[/\\:*?"<>|\p{Cc}]+/gu, " ").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 120).trim() || "-"
 }
 
-const SITES: Array<{ host: string; name: string; creator?: string }> = [
-  { host: "cults3d.com", name: "Cults3D" }, { host: "myminifactory.com", name: "MyMiniFactory" }, { host: "thingiverse.com", name: "Thingiverse" },
-  { host: "printables.com", name: "Printables" }, { host: "makerworld.com", name: "MakerWorld" }, { host: "gambody.com", name: "Gambody", creator: "Gambody" },
-  { host: "cgtrader.com", name: "CGTrader" }, { host: "patreon.com", name: "Patreon" }, { host: "gumroad.com", name: "Gumroad" }, { host: "artstation.com", name: "ArtStation" },
-  { host: "loot-studios.com", name: "Loot Studios", creator: "Loot Studios" }, { host: "thangs.com", name: "Thangs" },
+/** `page`: the addresses that show one model. Tags, searches, profiles and other people's prints are not. */
+const SITES: Array<{ host: string; name: string; page: RegExp; creator?: string }> = [
+  { host: "cults3d.com", name: "Cults3D", page: /^\/[a-z-]+\/(?!tags|users|design-collections|collections|search|categories)[^/]+\/[^/]+\/[^/]+$/ },
+  { host: "myminifactory.com", name: "MyMiniFactory", page: /\/object\/[^/]+$/ },
+  { host: "thingiverse.com", name: "Thingiverse", page: /^\/thing:\d+/ },
+  { host: "printables.com", name: "Printables", page: /\/model\/\d+/ },
+  { host: "makerworld.com", name: "MakerWorld", page: /\/models\/\d+/ },
+  { host: "gambody.com", name: "Gambody", creator: "Gambody", page: /^\/(premium|3d-models)\/[^/]+$/ },
+  { host: "cgtrader.com", name: "CGTrader", page: /\/(free-)?3d(-print)?-models\/[^/]+\/[^/]+\/[^/]+$/ },
+  { host: "patreon.com", name: "Patreon", page: /\/posts\/[^/]+$/ },
+  { host: "gumroad.com", name: "Gumroad", page: /^\/l\/[^/]+/ },
+  { host: "artstation.com", name: "ArtStation", page: /\/(artwork|projects)\/[^/]+$/ },
+  { host: "loot-studios.com", name: "Loot Studios", creator: "Loot Studios", page: /^\/.{4,}/ },
+  { host: "thangs.com", name: "Thangs", page: /\/3d-model\/[^/]+$/ },
 ]
 export function siteOf(url: string) {
   try {
@@ -155,15 +180,33 @@ export function siteOf(url: string) {
     return null
   }
 }
+/** “…/478792-at-rex-jurassic-wars/files” → “at rex jurassic wars”. */
+function slugOf(url: string): string {
+  try {
+    const part = decodeURIComponent(new URL(url).pathname).replace(/\/(files|related|comments|remixes|makes|user-gcodes)\/?$/, "").replace(/\/$/, "").split("/").at(-1)!
+    return part.split(/[-_ ]+/).filter((w) => !/^\d{4,}$/.test(w) && !/^[0-9a-f]{8,}$/.test(w)).join(" ")
+  } catch {
+    return ""
+  }
+}
 
 /** A search engine result, when it leads to a known 3D model site. */
 export function fromSearchResult(r: { url?: unknown; title?: unknown; content?: unknown }): Candidate | null {
   if (typeof r.url !== "string" || typeof r.title !== "string") return null
   const site = siteOf(r.url)
-  // Home, search and tag pages name no model.
-  if (!site || new URL(r.url).pathname.length < 4 || /\/(search|tags?|categor(y|ies)|collections?)(\/|$|\?)/i.test(r.url)) return null
+  if (!site) return null
+  const u = new URL(r.url)
+  u.hash = u.search = ""
+  u.pathname = u.pathname.replace(/\/(files|related|comments|remixes|makes|user-gcodes)\/?$/, "").replace(/(.)\/$/, "$1")
+  if (!site.page.test(u.pathname)) return null
   const by = r.title.match(/^(.*?)\s+by\s+([^|・]+?)(\s*(\||・|\s-\s).*)?$/i)
   const title = cleanTitle(by ? by[1]! : r.title)
   if (!title) return null
-  return { source: "web", site: site.name, title, url: r.url, creator: site.creator ?? by?.[2]?.trim(), description: typeof r.content === "string" ? r.content.slice(0, 1000) : undefined }
+  const content = typeof r.content === "string" ? r.content.slice(0, 1000) : undefined
+  // Cults3D and MakerWorld name the artist in the summary, Thangs in the address.
+  const maker = content?.match(/\b(?:3D printer made|3D print file designed) by\s+(.{2,40}?)\.(?:\s|$)/i)?.[1]
+    ?? (site.host === "thangs.com" ? decodeURIComponent(u.pathname.match(/\/designer\/([^/]+)\//)?.[1] ?? "") : "")
+  const signed = by?.[2]?.trim()
+  const creator = site.creator || maker || (signed && !/(\.{3}|…)$/.test(signed) ? signed : undefined)
+  return { source: "web", site: site.name, title, url: u.href, creator, description: content }
 }
