@@ -10,7 +10,7 @@ import path from "node:path"
  * The manual status always wins (handled elsewhere).
  */
 
-const MESH_EXTS = new Set([".stl", ".obj", ".3mf", ".ply", ".amf", ".off", ".glb", ".gltf"])
+export const MESH_EXTS = new Set([".stl", ".obj", ".3mf", ".ply", ".amf", ".off", ".glb", ".gltf"])
 const ARCHIVE_EXTS = new Set([".zip", ".rar", ".7z"])
 
 export interface CompletenessInput {

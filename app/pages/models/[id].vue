@@ -12,13 +12,14 @@ const { t, tCompleteness, tType, tFit, tResult } = useI18n()
 const route = useRoute()
 const id = Number(route.params.id)
 
-const data = ref<{ model: Record<string, any>; variants: Variant[]; files: FileRow[]; prints: PrintRow[] } | null>(null)
+const data = ref<{ model: Record<string, any>; tags: string[]; variants: Variant[]; files: FileRow[]; prints: PrintRow[] } | null>(null)
 const printers = ref<Printer[]>([])
 const stock = ref<Array<Record<string, any>>>([])
 
 // Manual edit (locked on the robot side)
 const editing = ref(false)
-const editForm = reactive({ license: "", character: "", creator: "", type: "" })
+const editForm = reactive({ license: "", character: "", creator: "", type: "", tags: "" })
+const editError = ref("")
 
 // Part selection + Print panel
 const selected = ref<Set<number>>(new Set())
@@ -80,10 +81,26 @@ function startEdit() {
   editForm.character = m.character_name ?? ""
   editForm.creator = m.creator ?? ""
   editForm.type = m.type ?? ""
+  editForm.tags = data.value!.tags.join(", ")
+  editError.value = ""
   editing.value = true
 }
 async function saveEdit() {
-  await $fetch(`/api/models/${id}/meta`, { method: "PATCH", body: { ...editForm } })
+  // Only what changed is sent: everything sent gets locked.
+  const m = data.value!.model
+  const before = { license: m.license, character: m.character_name, creator: m.creator, type: m.type } as Record<string, string | null>
+  const body: Record<string, unknown> = {}
+  for (const k of ["license", "character", "creator", "type"] as const) if (editForm[k].trim() !== (before[k] ?? "")) body[k] = editForm[k]
+  const tags = editForm.tags.split(",").map((s) => s.trim()).filter(Boolean)
+  if (tags.join("\n") !== data.value!.tags.join("\n")) body.tags = tags
+  if (Object.keys(body).length) {
+    try {
+      await $fetch(`/api/models/${id}/meta`, { method: "PATCH", body })
+    } catch (err: any) {
+      editError.value = t("common.failed", { msg: err.statusMessage ?? err.message })
+      return
+    }
+  }
   editing.value = false
   await load()
 }
@@ -183,6 +200,7 @@ async function recordPrint() {
         <span class="badge" :class="data.model.completeness === 'complet' ? 'ok' : data.model.completeness.startsWith('incomplet') || data.model.completeness === 'probablement incomplet' ? 'warn' : ''">
           {{ tCompleteness(data.model.completeness) }}
         </span>
+        <NuxtLink v-for="tag in data.tags" :key="tag" :to="{ path: '/', query: { tag } }" class="badge">#{{ tag }}</NuxtLink>
         <button @click="startEdit">{{ t("model.edit") }}</button>
       </div>
       <div v-else style="display: flex; gap: 0.5rem; flex-wrap: wrap">
@@ -190,9 +208,14 @@ async function recordPrint() {
         <input v-model="editForm.character" :placeholder="t('model.placeholderCharacter')" />
         <input v-model="editForm.creator" :placeholder="t('model.placeholderCreator')" />
         <input v-model="editForm.type" :placeholder="t('model.placeholderType')" />
+        <input v-model="editForm.tags" :placeholder="t('model.placeholderTags')" />
         <button class="primary" @click="saveEdit">{{ t("model.saveLocked") }}</button>
         <button @click="editing = false">{{ t("common.cancel") }}</button>
       </div>
+      <p v-if="editError" class="badge bad">{{ editError }}</p>
+      <p v-if="data.model.missing_since" class="badge warn">{{ t("model.missing") }}</p>
+      <p v-if="data.model.description" style="white-space: pre-line">{{ data.model.description }}</p>
+      <p v-if="data.model.source_url"><a :href="data.model.source_url" target="_blank" rel="noopener noreferrer">{{ t("model.source") }}</a></p>
       <p class="small muted" style="margin-bottom: 0">
         {{ t("model.statusLabel") }}
         <button v-if="data.model.manual_status !== 'verifie_complet'" @click="setStatus('verifie_complet')">{{ t("model.markVerifiedComplete") }}</button>

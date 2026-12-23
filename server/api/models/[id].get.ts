@@ -1,4 +1,5 @@
 import { getDb } from "~~/shared/db"
+import { getTags } from "~~/shared/library"
 
 /** Model page: metadata, variants, files (with dimensions), history. */
 export default defineEventHandler((event) => {
@@ -40,5 +41,5 @@ export default defineEventHandler((event) => {
     )
     .all(id)
 
-  return { model, variants, files: filesWithDims, prints }
+  return { model, tags: getTags(db, id), variants, files: filesWithDims, prints }
 })

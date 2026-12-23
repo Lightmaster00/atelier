@@ -12,6 +12,9 @@ export const config = {
   /** Depth (in segments) of a model folder from the root.
    *  Default 4: Category / Creator / Collection / Model. */
   modelDepth: Number(process.env.ATELIER_MODEL_DEPTH ?? 4),
+  /** Meaning of each folder level, e.g. category/license/creator/collection/model.
+   *  Empty: derived from modelDepth. Folders holding a model.json are always models. */
+  layout: process.env.ATELIER_LAYOUT ?? "",
   /** Optional Ollama: license detection as a last resort. */
   ollamaUrl: process.env.ATELIER_OLLAMA_URL ?? "",
   ollamaModel: process.env.ATELIER_OLLAMA_MODEL ?? "qwen2.5:3b",

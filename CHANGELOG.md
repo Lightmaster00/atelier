@@ -2,7 +2,27 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.2.0 — December 23, 2026
+
+### Library
+- **Five-level libraries** (`Category / License / Creator / Collection / Model`) are recognized next to the classic four levels; `ATELIER_LAYOUT` describes any other order. New arrivals are filed with the same levels as the rest of the library.
+- **`model.json` sheets** are read (license, creator, collection, type, characters, tags, NSFW flag, description, source). They are never modified.
+- **Whole library reachable**: total count, “show more”, sorting, tags, “without license / tag” filters, filters kept in the address. NSFW models are hidden until asked for.
+- **Bulk edit**: license, creator, type and tags on a selection or on every result.
+- **To clean up** page: suggested creators, doubtful licenses, probable duplicates (same 3D file sizes). No file is moved or deleted.
+- Dimensions and volumes are computed in the background, so the first inventory no longer waits for every mesh to be read.
+
+### Fixes
+- Files in sub-folders lost their folder: they could not be opened or exported, and variants were empty.
+- Thumbnails pointed to the wrong folder.
+- Manual corrections were overwritten in the database at the next scan.
+- Removed models stayed in the library; they are now hidden and come back with their history. An unmounted share hides nothing.
+- An orphan `.meta3d.json` made the scan fail.
+- Print queue and history entries lost their variant at every scan.
+- Quotes and other special characters in the search returned an error.
+- Counters such as “(235-250)” or “(2)” are no longer taken for licenses.
+
+## Unreleased (included in 0.2.0)
 
 ### Print queue and successful prints
 - **To print** page: a shared queue of models to print, with three statuses (to print, printing, done), a note and who added it. Add a model (or one variant) from its page; any signed-in account can use it.

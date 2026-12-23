@@ -1,288 +1,328 @@
-import { readdirSync, statSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import type { Dirent } from "node:fs"
 import path from "node:path"
+import { createHash } from "node:crypto"
 import { getDb } from "../shared/db"
+import { indexModel, setTags, UNKNOWN_CREATOR } from "../shared/library"
 import { parseMesh, PARSEABLE_MESH_EXTS } from "../shared/geometry"
 import { config } from "./config"
-import { readMeta, writeMeta } from "./meta"
+import { writeMeta } from "./meta"
 import { buildDictionary, extractFromFolderName, readInfoNfo } from "./licenses"
 import { classifyType } from "./types"
 import { recognizeVariant, ROOT_VARIANT } from "./variants"
-import { detectCompleteness, countReferenceParts } from "./completeness"
+import { detectCompleteness, countReferenceParts, MESH_EXTS } from "./completeness"
+import { configuredLayout, fieldsFromPath, UNKNOWN_LICENSE } from "./layout"
+import { readSheet, SHEET_FILE } from "./sheet"
 import { suggestLicense } from "./ai"
 
 /**
- * Inventory: lists model folders (configurable depth,
- * default 4), records files, variants, type and completeness; derives
+ * Inventory: finds model folders (a folder holding a `model.json`, or the
+ * configured depth), records files, variants, type and completeness; derives
  * license / character / creator; writes the `.meta3d.json` and updates
- * the SQLite + FTS index. No hashing inside the library.
+ * the SQLite + FTS index. No hashing and no mesh reading here:
+ * dimensions are filled in later by `computeGeometry`.
  */
 
 export interface ScanStats {
   models: number
   files: number
+  /** Models known before, whose folder is gone: hidden, not deleted. */
+  missing: number
   durationMs: number
 }
 
 interface FileRow {
-  rel: string // path relative to the model folder, with / as separator
-  abs: string
+  rel: string // path relative to the model folder
   ext: string
   size: number
 }
 
-function listFiles(dir: string): FileRow[] {
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"])
+const IGNORED = new Set([".meta3d.json", ".meta3d.json.tmp", SHEET_FILE, ".DS_Store", "Thumbs.db"])
+
+function listFiles(root: string, dir = root): FileRow[] {
   const out: FileRow[] = []
-  let entries
-  try {
-    entries = readdirSync(dir, { withFileTypes: true })
-  } catch (err) {
-    console.warn(`[robot] ${dir} illisible :`, (err as Error).message)
-    return out
-  }
-  for (const entry of entries) {
-    if (entry.name === ".meta3d.json") continue
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (IGNORED.has(entry.name) || entry.name.startsWith("._")) continue
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
-      out.push(...listFiles(full))
+      out.push(...listFiles(root, full))
     } else if (entry.isFile()) {
       let size = 0
       try {
         size = statSync(full).size
-      } catch { /* disparu entre-temps */ }
-      out.push({ rel: path.relative(dir, full), abs: full, ext: path.extname(entry.name).toLowerCase(), size })
+      } catch { /* gone in the meantime */ }
+      out.push({ rel: path.relative(root, full), ext: path.extname(entry.name).toLowerCase(), size })
     }
   }
   return out
 }
 
-/**
- * Reconciling orphan `.meta3d.json` files: if a folder was moved
- * or deleted by hand, its hidden JSON is left behind. We list them; the
- * nettoyage se fait sur demande explicite (jamais automatique).
- */
-function reconcileOrphans(knownModelPaths: Set<string>) {
-  const db = getDb()
-  const upsert = db.prepare("INSERT INTO meta_orphans (path) VALUES (?) ON CONFLICT(path) DO NOTHING")
-  const deleteRow = db.prepare("DELETE FROM meta_orphans WHERE path = ?")
-
-  function walk(dir: string) {
-    let entries
-    try {
-      entries = readdirSync(dir, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const e of entries) {
-      const full = path.join(dir, e.name)
-      if (e.isDirectory()) walk(full)
-      else if (e.name === ".meta3d.json") {
-        const parent = path.resolve(path.dirname(full))
-        if (!knownModelPaths.has(parent)) upsert.run(full)
-        else deleteRow.run(full) // the folder is a model again: no longer an orphan
-      }
-    }
-  }
-  walk(config.libraryPath)
-
-  // Registry cleanup: JSON files deleted in the meantime.
-  for (const row of db.prepare("SELECT id, path FROM meta_orphans").all() as Array<{ id: number; path: string }>) {
-    if (!existsSync(row.path)) deleteRow.run(row.path)
-  }
+/** Same mesh sizes = probable duplicate. Sizes only: the library content is never read. */
+export function meshSignature(files: Array<{ ext: string; size: number }>): string | null {
+  const sizes = files.filter((f) => MESH_EXTS.has(f.ext) && f.size > 0).map((f) => f.size).sort((a, b) => a - b)
+  if (sizes.length === 0 || sizes.reduce((a, b) => a + b, 0) < 100_000) return null
+  return createHash("sha1").update(sizes.join(",")).digest("hex")
 }
 
-export async function scanLibrary(): Promise<ScanStats> {
+/** Keeps the API responsive while a scan runs in its process. */
+const breathe = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+let running: Promise<ScanStats> | null = null
+
+/** One scan at a time per process: a second call joins the running one. */
+export function scanLibrary(): Promise<ScanStats> {
+  running ??= scan().finally(() => { running = null })
+  return running
+}
+
+async function scan(): Promise<ScanStats> {
   const started = Date.now()
   const db = getDb()
+  const layout = configuredLayout()
   const observations = new Map<string, string>() // observed license → canonical form
   const noLicense: Array<{ path: string; name: string }> = [] // candidates for AI suggestion
-  const knownModelPaths = new Set<string>()
-  let modelCount = 0
+  const seen = new Set<string>()
+  const unreadable: string[] = []
+  const metaFiles = new Set<string>()
+  const depths = new Map<number, number>()
   let fileCount = 0
 
   const upsertModel = db.prepare(`
-    INSERT INTO models (path, category, creator, collection, name, license, character_name, type, completeness)
-    VALUES (@path, @category, @creator, @collection, @name, @license, @character_name, @type, @completeness)
+    INSERT INTO models (path, category, creator, collection, name, license, character_name, type, completeness,
+                        nsfw, description, source_url, total_size, mesh_count, signature, added_at)
+    VALUES (@path, @category, @creator, @collection, @name, @license, @character_name, @type, @completeness,
+            @nsfw, @description, @source_url, @total_size, @mesh_count, @signature, datetime('now'))
     ON CONFLICT(path) DO UPDATE SET
-      license = excluded.license,
-      character_name = excluded.character_name,
-      type = CASE WHEN models.manual_status IS NULL THEN excluded.type ELSE models.type END,
-      completeness = excluded.completeness,
-      updated_at = datetime('now')
+      category = excluded.category, creator = excluded.creator, collection = excluded.collection, name = excluded.name,
+      license = excluded.license, character_name = excluded.character_name, type = excluded.type,
+      completeness = excluded.completeness, nsfw = excluded.nsfw, description = excluded.description,
+      source_url = excluded.source_url, total_size = excluded.total_size, mesh_count = excluded.mesh_count,
+      signature = excluded.signature, missing_since = NULL, updated_at = datetime('now')
   `)
   const getModelId = db.prepare("SELECT id FROM models WHERE path = ?")
-  const deleteVariants = db.prepare("DELETE FROM variants WHERE model_id = ?")
+  const listVariants = db.prepare("SELECT id, name FROM variants WHERE model_id = ?")
   const insertVariant = db.prepare("INSERT INTO variants (model_id, name, kind) VALUES (?, ?, ?)")
-  const getVariantId = db.prepare("SELECT id FROM variants WHERE model_id = ? AND name = ?")
+  const deleteVariant = db.prepare("DELETE FROM variants WHERE id = ?")
+  const previousFiles = db.prepare("SELECT rel_path, size, bbox_json, volume_mm3, geometry_done FROM model_files WHERE model_id = ?")
   const deleteFiles = db.prepare("DELETE FROM model_files WHERE model_id = ?")
   const insertFile = db.prepare(
-    "INSERT INTO model_files (model_id, variant_id, rel_path, ext, size, is_image, bbox_json, volume_mm3) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  )
-  const existingFiles = db.prepare("SELECT rel_path, size, bbox_json FROM model_files WHERE model_id = ?")
-  const deleteFts = db.prepare("DELETE FROM models_fts WHERE model_id = ?")
-  const insertFts = db.prepare(
-    "INSERT INTO models_fts (model_id, title, license, character_name) VALUES (?, ?, ?, ?)",
+    `INSERT INTO model_files (model_id, variant_id, rel_path, ext, size, is_image, bbox_json, volume_mm3, geometry_done)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
 
-  function walk(dir: string, segments: string[]) {
-    let entries
+  function read(dir: string): Dirent[] | null {
     try {
-      entries = readdirSync(dir, { withFileTypes: true })
+      return readdirSync(dir, { withFileTypes: true })
     } catch (err) {
-      console.warn(`[robot] ${dir} illisible :`, (err as Error).message)
+      console.warn(`[robot] ${dir} unreadable:`, (err as Error).message)
+      unreadable.push(dir + path.sep)
+      return null
+    }
+  }
+
+  async function walk(dir: string, segments: string[]) {
+    const entries = read(dir)
+    if (!entries) return
+    if (entries.some((e) => e.name === ".meta3d.json")) metaFiles.add(dir)
+
+    const isSheetModel = segments.length > 0 && entries.some((e) => e.isFile() && e.name === SHEET_FILE)
+    const folders = entries.filter((e) => e.isDirectory() && !e.name.startsWith("."))
+    // At the configured depth, a folder is a model — unless it groups folders that have their own sheet.
+    const isDepthModel =
+      segments.length === layout.length &&
+      !folders.some((e) => existsSync(path.join(dir, e.name, SHEET_FILE)))
+    if (isSheetModel || isDepthModel) {
+      try {
+        scanModel(dir, segments, folders)
+      } catch (err) {
+        console.error(`[robot] ${dir}:`, (err as Error).message)
+        unreadable.push(dir + path.sep) // one bad model never stops the scan
+      }
+      if (seen.size % 20 === 0) await breathe()
       return
     }
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue
-      const full = path.join(dir, entry.name)
-      const segs = [...segments, entry.name]
-      if (segs.length === config.modelDepth) scanModel(full, segs)
-      else walk(full, segs)
-    }
+    if (segments.length >= 8) return // guard against runaway trees
+    for (const e of folders) await walk(path.join(dir, e.name), [...segments, e.name])
   }
 
-  function scanModel(modelDir: string, segments: string[]) {
-    modelCount++
-    knownModelPaths.add(path.resolve(modelDir))
-    const [category, creatorRaw, collection, name] = segments
-    const creator = creatorRaw === "Unknown Creator" ? "Inconnu" : creatorRaw
-
-    // License / character: Info.nfo first, then the parenthesized name.
-    let license: string | undefined
-    let character: string | undefined
-    let referenceParts: number | undefined
+  function scanModel(modelDir: string, segments: string[], folders: Dirent[]) {
+    const files = listFiles(modelDir)
+    const folder = fieldsFromPath(segments, layout)
+    const sheet = readSheet(modelDir)
     const nfo = readInfoNfo(modelDir)
-    if (nfo?.series) {
-      license = nfo.series
-      character = nfo.character
+    const fromName = extractFromFolderName(folder.model)
+    let referenceParts: number | undefined
+    if (nfo) {
       try {
         referenceParts = countReferenceParts(readFileSync(path.join(modelDir, "Info.nfo"), "utf8"))
-      } catch { /* already read elsewhere */ }
-    } else {
-      const fromName = extractFromFolderName(name)
-      license = fromName.license
-      character = fromName.character
+      } catch { /* optional */ }
     }
-    if (license) observations.set(license.toLowerCase(), license)
-    else noLicense.push({ path: modelDir, name })
 
-    const type = classifyType(category, name)
-    const files = listFiles(modelDir)
-    fileCount += files.length
-    const completeness = detectCompleteness({
-      files: files.map((f) => ({ rel: f.rel, ext: f.ext })),
-      referenceParts,
+    const folderLicense = folder.license === UNKNOWN_LICENSE ? "" : folder.license
+    const category = sheet?.category ?? folder.category
+    const creator = sheet?.creator ?? folder.creator
+    // Merged with the source of truth: a locked correction always wins.
+    const meta = writeMeta(modelDir, {
+      license: sheet?.license ?? nfo?.series ?? (folderLicense || fromName.license),
+      character: sheet?.character ?? nfo?.character ?? fromName.character,
+      creator: !creator || creator === "Unknown Creator" ? UNKNOWN_CREATOR : creator,
+      type: sheet?.type ?? classifyType(category, folder.model),
+      tags: sheet?.tags?.length ? sheet.tags : undefined,
     })
+    if (meta.license) observations.set(meta.license.toLowerCase(), meta.license)
+    else noLicense.push({ path: modelDir, name: folder.model })
 
-    // Source of truth: .meta3d.json (locked fields preserved).
-    const existing = readMeta(modelDir)
-    writeMeta(modelDir, {
-      license: existing?.locks["license"] ? undefined : license ?? existing?.license,
-      character: existing?.locks["character"] ? undefined : character ?? existing?.character,
-      creator: existing?.locks["creator"] ? undefined : creator,
-      type: existing?.locks["type"] ? undefined : type,
-    })
+    const variantNames = new Map<string, string>([[ROOT_VARIANT, "autre"]])
+    for (const e of folders) variantNames.set(e.name, recognizeVariant(e.name)?.kind ?? "autre")
 
-    // Variants: recognized sub-folders + “Root” for files sitting flat.
-    const variantNames = new Map<string, string>() // nom → kind
-    let entries
-    try {
-      entries = readdirSync(modelDir, { withFileTypes: true })
-    } catch {
-      entries = []
-    }
-    for (const e of entries) {
-      if (!e.isDirectory()) continue
-      const recognized = recognizeVariant(e.name)
-      if (recognized) variantNames.set(e.name, recognized.kind)
-    }
+    db.transaction(() => {
+      upsertModel.run({
+        path: modelDir,
+        category,
+        creator: meta.creator ?? UNKNOWN_CREATOR,
+        collection: sheet?.collection ?? folder.collection,
+        name: sheet?.name ?? folder.model,
+        license: meta.license ?? null,
+        character_name: meta.character ?? null,
+        type: meta.type ?? null,
+        completeness: sheet?.completeness ?? detectCompleteness({ files, referenceParts }),
+        nsfw: sheet?.nsfw ? 1 : 0,
+        description: sheet?.description ?? null,
+        source_url: sheet?.sourceUrl ?? null,
+        total_size: files.reduce((sum, f) => sum + f.size, 0),
+        mesh_count: files.filter((f) => MESH_EXTS.has(f.ext)).length,
+        signature: meshSignature(files),
+      })
+      const { id } = getModelId.get(modelDir) as { id: number }
 
-    tx(modelDir)
-
-    function tx(modelDir: string) {
-      db.transaction(() => {
-        upsertModel.run({
-          path: modelDir,
-          category,
-          creator,
-          collection,
-          name,
-          license: license ?? null,
-          character_name: character ?? null,
-          type,
-          completeness,
-        })
-        const { id } = getModelId.get(modelDir) as { id: number }
-
-        deleteVariants.run(id)
-        insertVariant.run(id, ROOT_VARIANT, "autre")
-        for (const [vName, kind] of variantNames) insertVariant.run(id, vName, kind)
-
-        // Geometry: only new or changed meshes are reparsed.
-        const prevFiles = new Map(
-          existingFiles.all(id).map((r: { rel_path: string; size: number; bbox_json: string | null }) => [r.rel_path, r]),
-        )
-
-        deleteFiles.run(id)
-        for (const f of files) {
-          const topFolder = f.rel.includes("/") ? f.rel.split("/")[0] : ROOT_VARIANT
-          const vRow = getVariantId.get(id, variantNames.has(topFolder) ? topFolder : ROOT_VARIANT) as
-            | { id: number }
-            | undefined
-          let bboxJson: string | null = null
-          let volume: number | null = null
-          if (PARSEABLE_MESH_EXTS.has(f.ext) && f.size > 0 && f.size < 500 * 1024 * 1024) {
-            const prev = prevFiles.get(f.rel)
-            if (prev?.bbox_json && prev.size === f.size) {
-              bboxJson = prev.bbox_json
-              try { volume = JSON.parse(bboxJson).volumeMm3 ?? null } catch { /* ignore */ }
-            } else {
-              try {
-                const info = parseMesh(f.ext, readFileSync(f.abs))
-                if (info) {
-                  bboxJson = JSON.stringify({ ...info, volumeMm3: Math.round(info.volumeMm3) })
-                  volume = Math.round(info.volumeMm3)
-                }
-              } catch { /* maillage illisible : dimensions plus tard */ }
-            }
-          }
-          const isImage = [".png", ".jpg", ".jpeg", ".webp", ".gif"].includes(f.ext) ? 1 : 0
-          insertFile.run(id, vRow?.id ?? null, f.rel, f.ext, f.size, isImage, bboxJson, volume)
-        }
-
-        deleteFts.run(id)
-        insertFts.run(id, name, license ?? "", character ?? "")
-      })()
-    }
-  }
-
-  walk(config.libraryPath, [])
-  buildDictionary(observations, config.appdata)
-  reconcileOrphans(knownModelPaths)
-
-  // Last resort: AI suggestion (optional Ollama), capped per pass.
-  if (config.ollamaUrl && noLicense.length > 0) {
-    const setVerify = db.prepare("UPDATE models SET verify_state = ?, verify_suggestion = ? WHERE path = ?")
-    let suggested = 0
-    for (const item of noLicense.slice(0, config.aiMaxPerScan)) {
-      const sug = await suggestLicense(item.name)
-      if (!sug || sug.score <= 0) continue
-      suggested++
-      if (sug.score >= config.aiThreshold) {
-        // High enough confidence: license applied (not locked, the robot may re-evaluate it).
-        writeMeta(item.path, { license: sug.license })
-        db.prepare("UPDATE models SET license = ?, verify_state = 'ok', verify_suggestion = NULL WHERE path = ?").run(sug.license, item.path)
-      } else {
-        // Below threshold: “To verify” queue, license stays empty until a human decides.
-        writeMeta(item.path, { license_suggestion: sug.license })
-        setVerify.run("a_verifier", `${sug.license} (${Math.round(sug.score * 100)} %)`, item.path)
+      // Variants keep their id between scans: the print queue and the history point to them.
+      const variantIds = new Map<string, number>()
+      for (const v of listVariants.all(id) as Array<{ id: number; name: string }>) {
+        if (variantNames.has(v.name) && !variantIds.has(v.name)) variantIds.set(v.name, v.id)
+        else deleteVariant.run(v.id)
       }
-    }
-    if (suggested > 0) console.log(`[robot] IA : ${suggested} suggestion(s) de licence`)
+      for (const [name, kind] of variantNames) {
+        if (!variantIds.has(name)) variantIds.set(name, Number(insertVariant.run(id, name, kind).lastInsertRowid))
+      }
+
+      // Known dimensions are kept as long as the file size has not changed.
+      type Previous = { rel_path: string; size: number; bbox_json: string | null; volume_mm3: number | null; geometry_done: number }
+      const previous = new Map((previousFiles.all(id) as Previous[]).map((r) => [r.rel_path, r]))
+      deleteFiles.run(id)
+      for (const f of files) {
+        const top = f.rel.includes(path.sep) ? f.rel.split(path.sep)[0]! : ROOT_VARIANT
+        const old = previous.get(f.rel)
+        const kept = old && old.size === f.size ? old : null
+        insertFile.run(id, variantIds.get(top) ?? null, f.rel, f.ext, f.size, IMAGE_EXTS.has(f.ext) ? 1 : 0,
+          kept?.bbox_json ?? null, kept?.volume_mm3 ?? null, kept?.bbox_json ? 1 : kept?.geometry_done ?? 0)
+      }
+      setTags(db, id, meta.tags ?? [])
+      indexModel(db, id)
+    })()
+
+    seen.add(modelDir)
+    depths.set(segments.length, (depths.get(segments.length) ?? 0) + 1)
+    fileCount += files.length
   }
 
-  db.prepare(
-    "INSERT INTO scan_state (key, value) VALUES ('last_full_scan', datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  ).run()
+  const root = path.resolve(config.libraryPath)
+  await walk(root, [])
 
-  return { models: modelCount, files: fileCount, durationMs: Date.now() - started }
+  // An unmounted share looks like an empty library: never hide everything because of it.
+  const known = db.prepare("SELECT id, path FROM models WHERE missing_since IS NULL").all() as Array<{ id: number; path: string }>
+  if (seen.size === 0 && (known.length > 0 || unreadable.length > 0)) {
+    throw new Error(`no model found in ${root} — share not mounted?`)
+  }
+  const hide = db.prepare("UPDATE models SET missing_since = datetime('now') WHERE id = ?")
+  let missing = 0
+  db.transaction(() => {
+    for (const m of known) {
+      if (seen.has(m.path) || unreadable.some((u) => (m.path + path.sep).startsWith(u))) continue
+      hide.run(m.id)
+      missing++
+    }
+
+    // Orphan `.meta3d.json`: left behind outside of any model. Cleanup only on explicit request.
+    db.prepare("DELETE FROM meta_orphans").run()
+    const orphan = db.prepare("INSERT OR IGNORE INTO meta_orphans (path) VALUES (?)")
+    for (const dir of metaFiles) if (!seen.has(dir)) orphan.run(path.join(dir, ".meta3d.json"))
+
+    const state = db.prepare("INSERT INTO scan_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    const main = [...depths].sort((a, b) => b[1] - a[1])[0]
+    if (main) state.run("model_depth", String(main[0]))
+    state.run("last_full_scan", new Date().toISOString().slice(0, 19).replace("T", " "))
+  })()
+
+  buildDictionary(observations, config.appdata)
+  await suggestLicenses(noLicense)
+
+  return { models: seen.size, files: fileCount, missing, durationMs: Date.now() - started }
+}
+
+/** Last resort: AI suggestion (optional Ollama), capped per pass. */
+async function suggestLicenses(candidates: Array<{ path: string; name: string }>) {
+  if (!config.ollamaUrl || candidates.length === 0) return
+  const db = getDb()
+  const apply = db.prepare("UPDATE models SET license = ?, verify_state = 'ok', verify_suggestion = NULL WHERE path = ?")
+  const toVerify = db.prepare("UPDATE models SET verify_state = 'a_verifier', verify_suggestion = ? WHERE path = ?")
+  let suggested = 0
+  for (const item of candidates.slice(0, config.aiMaxPerScan)) {
+    const sug = await suggestLicense(item.name)
+    if (!sug || sug.score <= 0) continue
+    suggested++
+    if (sug.score >= config.aiThreshold) {
+      // High enough confidence: license applied (not locked, the robot may re-evaluate it).
+      writeMeta(item.path, { license: sug.license })
+      apply.run(sug.license, item.path)
+      const row = db.prepare("SELECT id FROM models WHERE path = ?").get(item.path) as { id: number }
+      indexModel(db, row.id)
+    } else {
+      // Below threshold: “To verify” queue, license stays empty until a human decides.
+      writeMeta(item.path, { license_suggestion: sug.license })
+      toVerify.run(`${sug.license} (${Math.round(sug.score * 100)} %)`, item.path)
+    }
+  }
+  if (suggested > 0) console.log(`[robot] AI: ${suggested} license suggestion(s)`)
+}
+
+const MAX_MESH_SIZE = 500 * 1024 * 1024
+
+/**
+ * Reads the dimensions and volume of meshes not measured yet, for at most
+ * `budgetMs`. Models of the print queue go first. Returns the number left.
+ */
+export async function computeGeometry(budgetMs: number): Promise<{ done: number; left: number }> {
+  const db = getDb()
+  const exts = [...PARSEABLE_MESH_EXTS]
+  const pending = `f.geometry_done = 0 AND f.size > 0 AND f.size < ${MAX_MESH_SIZE} AND m.missing_since IS NULL
+                   AND f.ext IN (${exts.map(() => "?").join(",")})`
+  const next = db.prepare(
+    `SELECT f.id, f.rel_path, f.ext, m.path FROM model_files f JOIN models m ON m.id = f.model_id
+     WHERE ${pending} ORDER BY EXISTS (SELECT 1 FROM print_queue q WHERE q.model_id = m.id) DESC, f.id LIMIT 50`,
+  )
+  const save = db.prepare("UPDATE model_files SET bbox_json = ?, volume_mm3 = ?, geometry_done = 1 WHERE id = ?")
+  const until = Date.now() + budgetMs
+  let done = 0
+  while (Date.now() < until) {
+    const batch = next.all(...exts) as Array<{ id: number; rel_path: string; ext: string; path: string }>
+    if (batch.length === 0) break
+    for (const f of batch) {
+      if (Date.now() >= until) break
+      let bbox: string | null = null
+      let volume: number | null = null
+      try {
+        const info = parseMesh(f.ext, readFileSync(path.join(f.path, f.rel_path)))
+        if (info) {
+          volume = Math.round(info.volumeMm3)
+          bbox = JSON.stringify({ ...info, volumeMm3: volume })
+        }
+      } catch { /* unreadable mesh: marked done, retried when its size changes */ }
+      save.run(bbox, volume, f.id)
+      done++
+      await breathe()
+    }
+  }
+  const { n } = db.prepare(`SELECT COUNT(*) AS n FROM model_files f JOIN models m ON m.id = f.model_id WHERE ${pending}`).get(...exts) as { n: number }
+  return { done, left: n }
 }

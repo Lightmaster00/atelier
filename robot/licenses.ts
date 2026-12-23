@@ -13,10 +13,15 @@ export interface LicenseEntry {
   count: number
 }
 
+/** “(2)”, “(235-250)” or “(v2)” are counters, not licenses. */
+export function isPlausibleLicense(text: string): boolean {
+  return /\p{L}/u.test(text) && !/^\s*(v\d+|copy|copie|final|new|fixed)\s*$/i.test(text)
+}
+
 /** Extrait « Personnage (Licence) » d'un nom de dossier. */
 export function extractFromFolderName(name: string): { character?: string; license?: string } {
   const m = name.match(/^(.*?)\s*\(([^)]+)\)\s*$/)
-  if (!m) return {}
+  if (!m || !isPlausibleLicense(m[2])) return {}
   return { character: m[1].trim() || undefined, license: m[2].trim() }
 }
 

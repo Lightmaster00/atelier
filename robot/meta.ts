@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, existsSync } from "node:fs"
+import { readFileSync, writeFileSync, existsSync, renameSync } from "node:fs"
 import path from "node:path"
 
 /**
@@ -14,6 +14,7 @@ export interface Meta3d {
   character?: string
   creator?: string
   type?: string
+  tags?: string[]
   /** Unvalidated AI suggestion (“To verify” queue) — never treated as a license. */
   license_suggestion?: string
   /** Keys locked by manual correction. */
@@ -40,33 +41,51 @@ export function readMeta(modelDir: string): Meta3d | null {
   return null
 }
 
+/** Atomic write: a crash never leaves a half-written source of truth. */
+function save(modelDir: string, meta: Meta3d) {
+  const p = metaPath(modelDir)
+  const tmp = `${p}.tmp`
+  writeFileSync(tmp, JSON.stringify(meta, null, 2) + "\n", "utf8")
+  renameSync(tmp, p)
+}
+
 /**
  * Writes a patch while locking every provided field: the value becomes
  * the source of truth and the robot will never overwrite it again.
  */
-export function writeMetaLocked(modelDir: string, patch: Record<string, string>): Meta3d {
+export function writeMetaLocked(modelDir: string, patch: Record<string, string | string[]>): Meta3d {
   const current = readMeta(modelDir) ?? { version: 1 as const, locks: {} }
   const merged: Meta3d = { ...current, locks: { ...(current.locks ?? {}) } }
   for (const [key, value] of Object.entries(patch)) {
-    if (!value) continue
-    ;(merged as Record<string, unknown>)[key] = value
+    if (!value) continue // an empty tag list is a valid correction
+    ;(merged as unknown as Record<string, unknown>)[key] = value
     merged.locks[key] = true
   }
-  writeFileSync(metaPath(modelDir), JSON.stringify(merged, null, 2) + "\n", "utf8")
+  save(modelDir, merged)
   return merged
 }
 
-/** Merges a patch without ever touching locked fields. */
+/**
+ * Merges a patch without ever touching locked fields. The file is only written
+ * when something changed. A read-only library is still indexed.
+ */
 export function writeMeta(modelDir: string, patch: Partial<Meta3d>): Meta3d {
-  const current = readMeta(modelDir) ?? { version: 1 as const, locks: {} }
+  const existing = readMeta(modelDir)
+  const current = existing ?? { version: 1 as const, locks: {} }
   const merged: Meta3d = { ...current, locks: { ...(current.locks ?? {}) } }
 
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined || value === null || value === "") continue
     if (merged.locks[key]) continue // locked: never overwritten
-    ;(merged as Record<string, unknown>)[key] = value
+    ;(merged as unknown as Record<string, unknown>)[key] = value
   }
 
-  writeFileSync(metaPath(modelDir), JSON.stringify(merged, null, 2) + "\n", "utf8")
+  if (!existing || JSON.stringify(existing) !== JSON.stringify(merged)) {
+    try {
+      save(modelDir, merged)
+    } catch (err) {
+      console.warn(`[meta] ${metaPath(modelDir)} not written: ${(err as Error).message}`)
+    }
+  }
   return merged
 }

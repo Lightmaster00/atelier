@@ -13,7 +13,7 @@ const message = ref("")
 async function load() {
   const all = await $fetch("/api/queue/tidy")
   queue.value = (all as TidyRow[]).filter((r) => r.status === "en_attente")
-  verifyList.value = await $fetch("/api/models", { params: { limit: 200 } }).then((rows) => rows.filter((m: any) => m.verify_state === "a_verifier")).catch(() => [])
+  verifyList.value = await $fetch("/api/models", { params: { limit: 200, verify: 1 } }).catch(() => [])
   orphans.value = await $fetch("/api/queue/orphans").catch(() => [])
 }
 
@@ -75,7 +75,7 @@ async function dismissVerify(m: Record<string, any>) {
         <strong>{{ row.proposed.name ?? row.source_path }}</strong>
         <span class="badge" :class="row.confidence === 'haute' ? 'ok' : 'warn'" style="margin-left: 0.5rem">{{ t("queues.confidence", { level: tConfidence(row.confidence) }) }}</span>
         <div class="small muted">
-          {{ t("queues.proposedDestination") }} {{ row.proposed.category }} / {{ row.proposed.creator }} / {{ row.proposed.collection }} / {{ row.proposed.name }}
+          {{ t("queues.proposedDestination") }} {{ row.proposed.category }} / <template v-if="row.proposed.license">{{ row.proposed.license }} / </template>{{ row.proposed.creator }} / {{ row.proposed.collection }} / {{ row.proposed.name }}
           <span v-if="row.note"> · {{ row.note }}</span>
         </div>
         <div style="margin-top: 0.4rem; display: flex; gap: 0.5rem">

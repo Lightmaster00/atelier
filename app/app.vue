@@ -39,6 +39,7 @@ async function logout() {
         <NuxtLink to="/imprimantes">{{ t("nav.printers") }}</NuxtLink>
         <NuxtLink to="/a-imprimer">{{ t("nav.printQueue") }}</NuxtLink>
         <NuxtLink to="/historique">{{ t("nav.history") }}</NuxtLink>
+        <NuxtLink to="/a-nettoyer">{{ t("nav.cleanup") }}</NuxtLink>
         <NuxtLink to="/files">{{ t("nav.queues") }}</NuxtLink>
         <NuxtLink to="/reglages">{{ t("nav.settings") }}</NuxtLink>
       </nav>

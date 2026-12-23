@@ -12,7 +12,7 @@ export default defineNuxtConfig({
       meta: {
         title: 'Atelier — API',
         description: "Self-hosted 3D library: models, materials, printers, history.",
-        version: '0.1.0',
+        version: '0.2.0',
       },
       ui: { scalar: false, swagger: false },
     },

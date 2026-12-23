@@ -1,5 +1,5 @@
 import { assertConfig, config } from "./config"
-import { scanLibrary } from "./inventory"
+import { computeGeometry, scanLibrary } from "./inventory"
 import { scanArrivee } from "./arrivee"
 
 /**
@@ -12,7 +12,7 @@ import { scanArrivee } from "./arrivee"
 async function runScan() {
   const stats = await scanLibrary()
   console.log(
-    `[robot] inventory done: ${stats.models} models, ${stats.files} files in ${(stats.durationMs / 1000).toFixed(1)} s`,
+    `[robot] inventory done: ${stats.models} models, ${stats.files} files, ${stats.missing} newly missing, in ${(stats.durationMs / 1000).toFixed(1)} s`,
   )
 }
 
@@ -63,6 +63,19 @@ async function main() {
   }, DAY)
 
   console.log("[robot] loop running, next full pass in 24 h")
+
+  // Dimensions and volumes: in the background, in short slices, so a first
+  // pass over terabytes of meshes never delays the library itself.
+  for (;;) {
+    try {
+      const { done, left } = await computeGeometry(60_000)
+      if (done > 0) console.log(`[robot] geometry: ${done} mesh(es) read, ${left} left`)
+      await new Promise((resolve) => setTimeout(resolve, left > 0 ? 1000 : 10 * 60_000))
+    } catch (err) {
+      console.error("[robot] geometry:", (err as Error).message)
+      await new Promise((resolve) => setTimeout(resolve, 60_000))
+    }
+  }
 }
 
 main().catch((err) => {

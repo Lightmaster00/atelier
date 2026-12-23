@@ -1,0 +1,117 @@
+import type Database from "better-sqlite3"
+
+/**
+ * Library queries shared by the API, the robot and the tests:
+ * columns added in 0.2, full-text index, filters, bulk selection.
+ */
+
+function addColumn(db: Database.Database, table: string, definition: string) {
+  const name = definition.split(" ")[0]
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+  if (!columns.some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`)
+}
+
+export function ensureLibrary(db: Database.Database) {
+  addColumn(db, "models", "nsfw INTEGER NOT NULL DEFAULT 0")
+  addColumn(db, "models", "description TEXT")
+  addColumn(db, "models", "source_url TEXT")
+  addColumn(db, "models", "added_at TEXT")
+  addColumn(db, "models", "total_size INTEGER NOT NULL DEFAULT 0")
+  addColumn(db, "models", "mesh_count INTEGER NOT NULL DEFAULT 0")
+  addColumn(db, "models", "signature TEXT") // sorted mesh sizes, hashed: same value = probable duplicate
+  addColumn(db, "models", "missing_since TEXT") // folder gone from the disk: hidden, never deleted
+  addColumn(db, "model_files", "geometry_done INTEGER NOT NULL DEFAULT 0")
+  db.exec(`
+    UPDATE models SET added_at = updated_at WHERE added_at IS NULL;
+    CREATE TABLE IF NOT EXISTS model_tags (
+      model_id INTEGER NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+      tag      TEXT NOT NULL COLLATE NOCASE,
+      PRIMARY KEY (model_id, tag)
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS cleanup_ignored (
+      kind TEXT NOT NULL,
+      key  TEXT NOT NULL,
+      PRIMARY KEY (kind, key)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_model_tags_tag ON model_tags(tag);
+    CREATE INDEX IF NOT EXISTS idx_models_license ON models(license);
+    CREATE INDEX IF NOT EXISTS idx_models_creator ON models(creator);
+    CREATE INDEX IF NOT EXISTS idx_models_signature ON models(signature);
+  `)
+
+  // The full-text index gained columns: rebuild it from the tables.
+  const fts = db.prepare("PRAGMA table_info(models_fts)").all() as Array<{ name: string }>
+  if (!fts.some((c) => c.name === "tags")) {
+    db.transaction(() => {
+      db.exec(`
+        DROP TABLE IF EXISTS models_fts;
+        CREATE VIRTUAL TABLE models_fts USING fts5(
+          model_id UNINDEXED, title, license, character_name, creator, collection, tags, tokenize = 'trigram'
+        );
+      `)
+      for (const { id } of db.prepare("SELECT id FROM models").all() as Array<{ id: number }>) indexModel(db, id)
+    })()
+  }
+}
+
+/** Refreshes one model in the full-text index (its rowid is the model id). */
+export function indexModel(db: Database.Database, id: number) {
+  db.prepare("DELETE FROM models_fts WHERE rowid = ?").run(id)
+  db.prepare(
+    `INSERT INTO models_fts (rowid, model_id, title, license, character_name, creator, collection, tags)
+     SELECT m.id, m.id, m.name, COALESCE(m.license, ''), COALESCE(m.character_name, ''), COALESCE(m.creator, ''),
+            COALESCE(m.collection, ''), COALESCE((SELECT group_concat(tag, ' ') FROM model_tags WHERE model_id = m.id), '')
+     FROM models m WHERE m.id = ?`,
+  ).run(id)
+}
+
+export function setTags(db: Database.Database, id: number, tags: string[]) {
+  db.prepare("DELETE FROM model_tags WHERE model_id = ?").run(id)
+  const insert = db.prepare("INSERT OR IGNORE INTO model_tags (model_id, tag) VALUES (?, ?)")
+  for (const tag of tags) insert.run(id, tag)
+}
+
+export function getTags(db: Database.Database, id: number): string[] {
+  return (db.prepare("SELECT tag FROM model_tags WHERE model_id = ? ORDER BY tag").all(id) as Array<{ tag: string }>).map((r) => r.tag)
+}
+
+export const UNKNOWN_CREATOR = "Inconnu"
+/** Filter value meaning “no value”. */
+export const NONE = "__none__"
+
+const SORTS: Record<string, string> = {
+  name: "m.name COLLATE NOCASE, m.id",
+  recent: "m.added_at DESC, m.id DESC",
+  license: "m.license IS NULL, m.license COLLATE NOCASE, m.name COLLATE NOCASE, m.id",
+  creator: "m.creator COLLATE NOCASE, m.name COLLATE NOCASE, m.id",
+  size: "m.total_size DESC, m.id",
+}
+
+export function buildFilter(query: Record<string, unknown>): { where: string; params: unknown[]; order: string } {
+  const get = (key: string) => (typeof query[key] === "string" ? (query[key] as string).trim() : "")
+  const where = ["m.missing_since IS NULL"]
+  const params: unknown[] = []
+
+  // Every word must match. The trigram index needs 3 characters; shorter words use LIKE.
+  for (const word of get("q").split(/\s+/).filter(Boolean).slice(0, 10)) {
+    if ([...word].length >= 3) {
+      where.push("m.id IN (SELECT rowid FROM models_fts WHERE models_fts MATCH ?)")
+      params.push(`"${word.replaceAll('"', '""')}"`)
+    } else {
+      where.push("(m.name LIKE ? ESCAPE '\\' OR m.license LIKE ? ESCAPE '\\' OR m.character_name LIKE ? ESCAPE '\\')")
+      const like = `%${word.replace(/[\\%_]/g, "\\$&")}%`
+      params.push(like, like, like)
+    }
+  }
+  for (const column of ["license", "creator", "type", "completeness"]) {
+    const value = get(column)
+    if (value === NONE) where.push(column === "creator" ? `(m.creator IS NULL OR m.creator IN ('', '${UNKNOWN_CREATOR}'))` : `(m.${column} IS NULL OR m.${column} = '')`)
+    else if (value) { where.push(`m.${column} = ?`); params.push(value) }
+  }
+  if (get("tag") === NONE) where.push("NOT EXISTS (SELECT 1 FROM model_tags t WHERE t.model_id = m.id)")
+  else if (get("tag")) { where.push("m.id IN (SELECT model_id FROM model_tags WHERE tag = ?)"); params.push(get("tag")) }
+  if (get("verify")) where.push("m.verify_state = 'a_verifier'")
+  if (get("nsfw") === "hide") where.push("m.nsfw = 0")
+
+  return { where: where.join(" AND "), params, order: SORTS[get("sort")] ?? SORTS.name! }
+}
