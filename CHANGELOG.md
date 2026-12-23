@@ -2,7 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
-## 0.4.0 — unreleased
+## Unreleased
+
+- **Unraid template**: a single “3D folder” path (the folder that contains `parts`) replaces the separate library, arrival and sliced-files paths. With separate paths, the container could not see `a-identifier`, and filing a model copied it instead of moving it. Already installed: replace the “Library (parts)” path by one path, container side `/data/library`, host side the folder that contains `parts`.
+
+## 0.4.0 — December 23, 2026
 
 - **Identification robot**: looks models up on the internet, fills in name, creator, picture, description, tags and source link, then files the folder at its place. Off until you pick a mode on the new **To identify** page: “suggests” (nothing moves without a click) or “files alone when certain”.
 - Sources: the official APIs of Cults3D, MyMiniFactory and Thingiverse with your own free keys, and your own SearXNG for the rest of the web. Each has a daily ceiling and rests when it refuses.
