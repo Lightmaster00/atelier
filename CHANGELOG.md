@@ -20,6 +20,7 @@ All notable changes to this project are documented in this file.
 - An orphan `.meta3d.json` made the scan fail.
 - Print queue and history entries lost their variant at every scan.
 - Quotes and other special characters in the search returned an error.
+- 3D engine: binary STL files whose header starts with “solid” were unreadable; text STL files had no volume; 3MF volumes were wrong and ignored scale, position and sub-objects; OBJ files with negative indices were unreadable. Every mesh is measured again in the background.
 - Counters such as “(235-250)” or “(2)” are no longer taken for licenses.
 
 ## Unreleased (included in 0.2.0)

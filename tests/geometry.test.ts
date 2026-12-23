@@ -108,7 +108,7 @@ test("parseObj : faces v/v/t et fichier sans face → null", () => {
   assert.equal(parseObj(Buffer.from("v 0 0 0\nv 1 1 1\n")), null)
 })
 
-/** Minimal 3MF cube: zip with 3D/3dmodel.model (units given as parameter). */
+/** Minimal 3MF cube: zip with 3D/3dmodel.model (units given as parameter); indices are 0-based in the standard. */
 function threeMfCube(w: number, h: number, d: number, unit = "millimeter"): Buffer {
   const v = [
     [0, 0, 0], [w, 0, 0], [w, h, 0], [0, h, 0],
@@ -123,7 +123,7 @@ function threeMfCube(w: number, h: number, d: number, unit = "millimeter"): Buff
   xml += " <resources><object id=\"1\" type=\"model\"><mesh>\n"
   // Attributs dans un ordre non standard pour tester le parse par attribut.
   for (const p of v) xml += `  <vertex z="${p[2]}" x="${p[0]}" y="${p[1]}"/>\n`
-  for (const f of faces) xml += `  <triangle v3="${f[2]}" v1="${f[0]}" v2="${f[1]}"/>\n`
+  for (const f of faces) xml += `  <triangle v3="${f[2] - 1}" v1="${f[0] - 1}" v2="${f[1] - 1}"/>\n`
   xml += " </mesh></object></resources>\n <build><item objectid=\"1\"/></build>\n</model>"
   const zip = new AdmZip()
   zip.addFile("3D/3dmodel.model", Buffer.from(xml, "utf8"))

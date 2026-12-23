@@ -215,7 +215,7 @@ async function scan(): Promise<ScanStats> {
         const old = previous.get(f.rel)
         const kept = old && old.size === f.size ? old : null
         insertFile.run(id, variantIds.get(top) ?? null, f.rel, f.ext, f.size, IMAGE_EXTS.has(f.ext) ? 1 : 0,
-          kept?.bbox_json ?? null, kept?.volume_mm3 ?? null, kept?.bbox_json ? 1 : kept?.geometry_done ?? 0)
+          kept?.bbox_json ?? null, kept?.volume_mm3 ?? null, kept?.geometry_done ?? 0)
       }
       setTags(db, id, meta.tags ?? [])
       indexModel(db, id)

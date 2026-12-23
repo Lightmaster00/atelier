@@ -21,6 +21,12 @@ export function ensureLibrary(db: Database.Database) {
   addColumn(db, "models", "signature TEXT") // sorted mesh sizes, hashed: same value = probable duplicate
   addColumn(db, "models", "missing_since TEXT") // folder gone from the disk: hidden, never deleted
   addColumn(db, "model_files", "geometry_done INTEGER NOT NULL DEFAULT 0")
+  // Dimensions read by an older version of shared/geometry.ts are measured again, in the background.
+  const GEOMETRY_VERSION = 2
+  if ((db.pragma("user_version", { simple: true }) as number) < GEOMETRY_VERSION) {
+    db.exec("UPDATE model_files SET geometry_done = 0")
+    db.pragma(`user_version = ${GEOMETRY_VERSION}`)
+  }
   db.exec(`
     UPDATE models SET added_at = updated_at WHERE added_at IS NULL;
     CREATE TABLE IF NOT EXISTS model_tags (
