@@ -105,10 +105,10 @@ onMounted(async () => {
         <article v-for="m in models" :key="m.id" :class="{ kept: shortlist.has(m.id) }">
           <button class="pick" :aria-pressed="shortlist.has(m.id)" :aria-label="t('choose.keep', { name: m.name })" @click="shortlist.toggle(m.id)">
             <ModelPicture :cover="m.cover_url" :drawing="m.render_url" />
-            <span class="heart" aria-hidden="true">{{ shortlist.has(m.id) ? "♥" : "♡" }}</span>
+            <span class="heart"><AppIcon name="heart" :filled="shortlist.has(m.id)" :size="22" /></span>
           </button>
           <NuxtLink :to="`/models/${m.id}`"><strong>{{ m.name }}</strong></NuxtLink>
-          <span class="small muted">{{ [m.license, m.creator].filter(Boolean).join(" · ") }}</span>
+          <span class="small muted">{{ [m.license, m.creator].filter(Boolean).join(", ") }}</span>
         </article>
       </div>
       <p v-if="models.length < total" style="text-align: center"><button :disabled="loading" @click="browse(true)">{{ t("index.more", { shown: models.length, total }) }}</button></p>
@@ -122,7 +122,7 @@ onMounted(async () => {
           <tbody>
             <tr class="heads"><th></th><td v-for="k in kept" :key="k.id">
               <NuxtLink :to="`/models/${k.id}`"><ModelPicture :cover="k.cover_url" :drawing="k.render_url" /><strong>{{ k.name }}</strong></NuxtLink>
-              <span class="small muted">{{ [k.license, k.creator].filter(Boolean).join(" · ") }}</span>
+              <span class="small muted">{{ [k.license, k.creator].filter(Boolean).join(", ") }}</span>
             </td></tr>
             <tr><th>{{ t("summary.height") }}</th><td v-for="k in kept" :key="k.id">{{ k.summary.dims ? `${Math.round(k.summary.dims[2]!)} mm` : "—" }}</td></tr>
             <tr><th>{{ t("summary.parts") }}</th><td v-for="k in kept" :key="k.id">{{ k.summary.parts }}<span v-if="k.summary.measured < k.summary.parts" class="small muted"> {{ t("choose.measuring", { n: k.summary.measured }) }}</span></td></tr>
@@ -159,9 +159,10 @@ onMounted(async () => {
 .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.6rem 1.2rem; }
 .wall article { display: flex; flex-direction: column; min-width: 0; }
 .wall a { color: var(--text); margin-top: 0.5rem; overflow-wrap: anywhere; }
-.pick { position: relative; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; background: none; }
+.pick { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: none; }
 .kept .pick { border-color: var(--accent); }
-.heart { position: absolute; right: 0.6rem; bottom: 0.6rem; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; font-size: 1.35rem; background: var(--panel); color: var(--accent); border-radius: 8px; }
+.pick .picture { background: var(--panel); }
+.heart { position: absolute; right: 0.6rem; bottom: 0.6rem; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; background: var(--panel); color: var(--accent); border-radius: 4px; }
 .table { overflow-x: auto; }
 .table td, .table th { vertical-align: top; min-width: 200px; max-width: 260px; }
 .table th { min-width: 130px; position: sticky; left: 0; background: var(--bg); z-index: 1; }

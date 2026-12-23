@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.6.0 — December 24, 2026
+
+A new interface, built around the model maker's cutting mat.
+
+- **Navigation on the side**, with categories, counts and a badge for what waits. On a phone it opens from the top bar.
+- **Search from anywhere** (⌘K, Ctrl+K or `/`): models, licenses, creators and pages.
+- **Library page**: the print queue, the models kept aside, low spools and recent arrivals come first.
+- **Preview beside the grid**: pictures, height, parts and which printers fit, with ← → to go through the models. Large pictures, small pictures or table.
+- Inside a license, its creators are one click away; inside a creator, its licenses.
+- **Model page**: larger 3D view on the mat, picture strip, parts, print and history in tabs, and other models of the same license.
+- **Materials** show the colour and what is left of each spool; **printers** show their build volume, all at the same scale.
+- Searches list matching names first.
+- Fixed: the printers page stayed blank as soon as a printer existed.
+
 ## 0.5.0 — December 23, 2026
 
 The library is no longer one long list.

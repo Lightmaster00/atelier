@@ -8,15 +8,15 @@ watch(sources, () => { failed.value = 0 })
 </script>
 
 <template>
-  <span class="picture" :class="{ drawn: src && src === drawing }">
+  <span class="picture" :class="{ drawn: src && src === drawing, none: !src }">
     <img v-if="src" :src="src" alt="" loading="lazy" @error="failed++" />
-    <svg v-else viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 41 14.5v19L24 43 7 33.5v-19zM7 14.5 24 24l17-9.5M24 24v19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
+    <svg v-else viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 41 14.5v19L24 43 7 33.5v-19zM7 14.5 24 24l17-9.5M24 24v19" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg>
   </span>
 </template>
 
 <style scoped>
 .picture { display: flex; align-items: center; justify-content: center; background: var(--panel-2); overflow: hidden; aspect-ratio: 1; width: 100%; }
-img { width: 100%; height: 100%; object-fit: cover; }
-.drawn img { object-fit: contain; }
-svg { width: 28%; color: var(--muted); opacity: 0.5; }
+img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.drawn img { object-fit: contain; padding: 5%; }
+svg { width: 26%; color: var(--muted); opacity: 0.45; }
 </style>

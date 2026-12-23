@@ -32,9 +32,9 @@ async function submit() {
 </script>
 
 <template>
-  <main style="max-width: 420px; margin: 15vh auto">
+  <main class="gate mat">
     <div class="panel">
-      <h1 style="margin-top: 0">Atelier</h1>
+      <h1>Atelier</h1>
 
       <p v-if="configured === null" class="muted small">{{ t("common.loading") }}</p>
 
@@ -42,7 +42,7 @@ async function submit() {
         <h2 style="margin-top: 0">{{ t("login.welcome") }}</h2>
         <p class="small muted">{{ t("login.firstRunHint") }}</p>
         <form @submit.prevent="submit" style="display: grid; gap: 0.6rem">
-          <input v-model="form.username" :placeholder="t('login.usernamePlaceholder')" autocomplete="username" required />
+          <input v-model="form.username" :placeholder="t('login.usernamePlaceholder')" :aria-label="t('login.usernamePlaceholder')" autocomplete="username" required />
           <input v-model="form.password" type="password" :placeholder="t('login.passwordSetupPlaceholder')" autocomplete="new-password" required minlength="8" />
           <button class="primary" type="submit">{{ t("login.createAdminBtn") }}</button>
         </form>
@@ -51,8 +51,8 @@ async function submit() {
       <template v-else>
         <h2 style="margin-top: 0">{{ t("login.title") }}</h2>
         <form @submit.prevent="submit" style="display: grid; gap: 0.6rem">
-          <input v-model="form.username" :placeholder="t('login.usernamePlaceholder')" autocomplete="username" required />
-          <input v-model="form.password" type="password" :placeholder="t('login.passwordPlaceholder')" autocomplete="current-password" required />
+          <input v-model="form.username" :placeholder="t('login.usernamePlaceholder')" :aria-label="t('login.usernamePlaceholder')" autocomplete="username" required />
+          <input v-model="form.password" type="password" :placeholder="t('login.passwordPlaceholder')" :aria-label="t('login.passwordPlaceholder')" autocomplete="current-password" required />
           <button class="primary" type="submit">{{ t("login.signInBtn") }}</button>
         </form>
       </template>
@@ -61,3 +61,8 @@ async function submit() {
     </div>
   </main>
 </template>
+<style scoped>
+.gate { max-width: none; min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.panel { width: min(25rem, 100%); padding: 2rem; color: var(--text); margin: 0; }
+h1 { font-size: 2.4rem; font-stretch: 122%; margin-bottom: 1.2rem; }
+</style>
