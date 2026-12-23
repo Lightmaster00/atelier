@@ -6,6 +6,7 @@ import { getDb } from "../shared/db"
 import { PARSEABLE_MESH_EXTS } from "../shared/geometry"
 import { indexModel, setTags, UNKNOWN_CREATOR } from "../shared/library"
 import { config } from "./config"
+import { isUp } from "../shared/assembly"
 import { writeMeta } from "./meta"
 import { buildDictionary, extractFromFolderName, readInfoNfo } from "./licenses"
 import { classifyType } from "./types"
@@ -90,15 +91,16 @@ async function scan(): Promise<ScanStats> {
 
   const upsertModel = db.prepare(`
     INSERT INTO models (path, category, creator, collection, name, license, character_name, type, completeness,
-                        nsfw, description, source_url, total_size, mesh_count, signature, added_at)
+                        nsfw, description, source_url, total_size, mesh_count, signature, up_manual, added_at)
     VALUES (@path, @category, @creator, @collection, @name, @license, @character_name, @type, @completeness,
-            @nsfw, @description, @source_url, @total_size, @mesh_count, @signature, datetime('now'))
+            @nsfw, @description, @source_url, @total_size, @mesh_count, @signature, @up_manual, datetime('now'))
     ON CONFLICT(path) DO UPDATE SET
       category = excluded.category, creator = excluded.creator, collection = excluded.collection, name = excluded.name,
       license = excluded.license, character_name = excluded.character_name, type = excluded.type,
       completeness = excluded.completeness, nsfw = excluded.nsfw, description = excluded.description,
       source_url = excluded.source_url, total_size = excluded.total_size, mesh_count = excluded.mesh_count,
-      render = CASE WHEN signature IS excluded.signature THEN render ELSE NULL END,
+      up_manual = excluded.up_manual,
+      render = CASE WHEN signature IS excluded.signature AND up_manual IS excluded.up_manual THEN render ELSE NULL END,
       signature = excluded.signature, missing_since = NULL, updated_at = datetime('now')
   `)
   const getModelId = db.prepare("SELECT id FROM models WHERE path = ?")
@@ -194,6 +196,7 @@ async function scan(): Promise<ScanStats> {
         total_size: files.reduce((sum, f) => sum + f.size, 0),
         mesh_count: files.filter((f) => MESH_EXTS.has(f.ext)).length,
         signature: meshSignature(files),
+        up_manual: meta.locks.up && isUp(meta.up) ? meta.up : null,
       })
       const { id } = getModelId.get(modelDir) as { id: number }
 

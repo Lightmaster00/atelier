@@ -6,7 +6,8 @@ import { MeshoptSimplifier } from "meshoptimizer/simplifier"
 import { getDb } from "../shared/db"
 import { PARSEABLE_MESH_EXTS, readMeshFile } from "../shared/geometry"
 import type { Bbox, TriangleTap } from "../shared/geometry"
-import { arrange, defaultGroup, isInPlace } from "../shared/assembly"
+import { arrange, defaultGroup, detectUp, isInPlace, stand, standBox } from "../shared/assembly"
+import { modelUp } from "../shared/summary"
 import { decodePreview, encodePreview } from "../shared/preview-format"
 import type { PreviewMesh } from "../shared/preview-format"
 import { renderParts } from "./render"
@@ -118,6 +119,8 @@ export async function computeGeometry(budgetMs: number): Promise<{ done: number;
   const until = Date.now() + budgetMs
   let done = 0
 
+  db.prepare(`DELETE FROM preview_requests WHERE model_id NOT IN (SELECT f.model_id FROM model_files f JOIN models m ON m.id = f.model_id WHERE ${PENDING})`).run(...EXTS)
+
   // Pictures left out by a restart, or outdated by a changed part.
   if (config.previews) {
     const undrawn = db.prepare(
@@ -131,7 +134,7 @@ export async function computeGeometry(budgetMs: number): Promise<{ done: number;
       await breathe()
     }
   }
-  while (Date.now() < until) {
+  do { // at least one part per call
     const f = (queues[0]!.get(...EXTS) ?? queues[1]!.get(...EXTS) ?? following.get(...EXTS)) as
       | { id: number; model_id: number; rel_path: string; ext: string; size: number; path: string; mesh_count: number }
       | undefined
@@ -158,16 +161,18 @@ export async function computeGeometry(budgetMs: number): Promise<{ done: number;
     }
     save.run(bbox, volume, preview, f.id, f.size)
     done++
-    if (config.previews && !remaining.get(f.model_id, ...EXTS)) {
-      try {
-        drawModel(f.model_id)
-      } catch (err) {
-        console.warn(`[robot] picture of ${f.path}: ${(err as Error).message}`)
+    if (!remaining.get(f.model_id, ...EXTS)) {
+      if (config.previews) {
+        try {
+          drawModel(f.model_id)
+        } catch (err) {
+          console.warn(`[robot] picture of ${f.path}: ${(err as Error).message}`)
+        }
       }
       db.prepare("DELETE FROM preview_requests WHERE model_id = ?").run(f.model_id)
     }
     await breathe()
-  }
+  } while (Date.now() < until)
   const { n } = db.prepare(`SELECT COUNT(*) AS n FROM model_files f JOIN models m ON m.id = f.model_id WHERE ${PENDING}`).get(...EXTS) as { n: number }
   return { done, left: n }
 }
@@ -176,21 +181,28 @@ export async function computeGeometry(budgetMs: number): Promise<{ done: number;
 export function drawModel(modelId: number) {
   const db = getDb()
   const rows = db.prepare(
-    `SELECT f.id, f.preview, f.bbox_json, v.name AS variant FROM model_files f LEFT JOIN variants v ON v.id = f.variant_id
+    `SELECT f.id, f.rel_path, f.preview, f.bbox_json, f.volume_mm3, v.name AS variant FROM model_files f LEFT JOIN variants v ON v.id = f.variant_id
      WHERE f.model_id = ? AND f.preview IS NOT NULL ORDER BY f.id`,
-  ).all(modelId) as Array<{ id: number; preview: string; bbox_json: string; variant: string | null }>
-  const group = defaultGroup(rows.map((r) => ({ ...r, hasMesh: true }))).files.slice(0, 200)
-  const parts = group.map((r) => ({ id: r.id, bbox: JSON.parse(r.bbox_json).bbox as Bbox, preview: r.preview }))
-  if (parts.length === 0) return
-  const offsets = arrange(parts, isInPlace(parts))
-  const meshes = parts.flatMap((p) => {
-    const file = previewPath(p.preview)
+  ).all(modelId) as Array<{ id: number; rel_path: string; preview: string; bbox_json: string; volume_mm3: number | null; variant: string | null }>
+  const group = defaultGroup(rows.map((r) => ({ ...r, hasMesh: true, bbox: JSON.parse(r.bbox_json).bbox as Bbox }))).files.slice(0, 200)
+  const loaded = group.flatMap((r) => {
+    const file = previewPath(r.preview)
     const mesh = existsSync(file) ? decodePreview(gunzipSync(readFileSync(file))) : null
-    return mesh ? [{ mesh, offset: offsets.get(p.id)! }] : []
+    return mesh ? [{ id: r.id, bbox: r.bbox, preview: r.preview, mesh }] : []
+  })
+  if (loaded.length === 0) return
+  const inPlace = isInPlace(loaded)
+  db.prepare("UPDATE models SET up = ? WHERE id = ?").run(detectUp(loaded, inPlace), modelId)
+  const up = modelUp(db, modelId)
+  const parts = loaded.map((p) => ({ ...p, bbox: standBox(up, p.bbox) }))
+  const offsets = arrange(parts, inPlace)
+  const meshes = parts.map(({ id, mesh }) => {
+    if (up !== "z") for (let i = 0; i < mesh.positions.length; i += 3) mesh.positions.set(stand(up, mesh.positions[i]!, mesh.positions[i + 1]!, mesh.positions[i + 2]!), i)
+    return { mesh, offset: offsets.get(id)! }
   })
   const png = renderParts(meshes)
   if (!png) return
-  const key = `${createHash("sha1").update(`${modelId}\0${parts.map((p) => p.preview).join()}`).digest("hex")}.png`
+  const key = `${createHash("sha1").update(`${modelId}\0${up}\0${parts.map((p) => p.preview).join()}`).digest("hex")}.png`
   store(key, png)
   db.prepare("UPDATE models SET render = ? WHERE id = ?").run(key, modelId)
 }

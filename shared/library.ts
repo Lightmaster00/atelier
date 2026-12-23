@@ -23,6 +23,8 @@ export function ensureLibrary(db: Database.Database) {
   addColumn(db, "model_files", "geometry_done INTEGER NOT NULL DEFAULT 0")
   addColumn(db, "model_files", "preview TEXT") // light mesh in appdata/previews
   addColumn(db, "models", "render TEXT") // picture drawn from the previews
+  addColumn(db, "models", "up TEXT") // axis pointing up, found by the robot
+  addColumn(db, "models", "up_manual TEXT") // the same, chosen by hand (kept in .meta3d.json)
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_model_files_pending ON model_files(model_id, id) WHERE geometry_done = 0;
     CREATE TABLE IF NOT EXISTS preview_requests (model_id INTEGER PRIMARY KEY REFERENCES models(id) ON DELETE CASCADE);

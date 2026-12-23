@@ -15,7 +15,7 @@ const { scanLibrary } = await import("../robot/inventory")
 const { buildPreview, computeGeometry, previewPath, prunePreviews, triangleBudget } = await import("../robot/previews")
 const { parseMesh, readMeshFile } = await import("../shared/geometry")
 const { decodePreview, encodePreview } = await import("../shared/preview-format")
-const { arrange, defaultGroup, isInPlace, isSupportedFolder } = await import("../shared/assembly")
+const { arrange, defaultGroup, detectUp, isInPlace, stand, standBox, UPS, isSupportedFolder } = await import("../shared/assembly")
 const { summarize } = await import("../shared/summary")
 const { buildFilter } = await import("../shared/library")
 const { getDb } = await import("../shared/db")
@@ -101,6 +101,63 @@ test("parts shown by default: no supported copy, one version, all real sub-folde
   assert.equal(defaultGroup([...f("Racine", 2), ...f("Racine", 3, false)]).files.length, 2)
 })
 
+test("real-life sets: repeats, projects, alternatives and one-piece versions are left out", () => {
+  let id = 0
+  const f = (rel_path: string, min: V, max: V, volume_mm3: number) => ({ id: id++, variant: rel_path.includes("/") ? rel_path.split("/")[0]! : null, hasMesh: true, rel_path, bbox: box(min, max), volume_mm3 })
+  const names = (files: any[]) => defaultGroup(files).left.map((l) => `${l.file.rel_path} ${l.why}`).sort()
+  // The same dog in two folders, plus two slicer projects.
+  assert.deepEqual(names([
+    f("Mono/body.stl", [0, 0, 0], [55, 91, 77], 88_846), f("Mono/head.stl", [90, 80, 0], [137, 132, 27], 20_272),
+    f("Multi/body.stl", [0, 0, 0], [55, 91, 77], 88_846), f("Multi/head.3mf", [92, 89, 0], [139, 141, 27], 20_272),
+    f("one.3mf", [50, 59, 0], [191, 175, 77], 109_118), f("two.3mf", [43, -253, 0], [462, 173, 77], 218_236),
+  ]), ["Multi/body.stl same", "Multi/head.3mf same", "one.3mf project", "two.3mf project"])
+  // Mirrored arms are two parts, not a repeat.
+  assert.deepEqual(names([f("Left/arm.stl", [0, 0, 0], [5, 5, 20], 300), f("Right/arm.stl", [50, 0, 0], [55, 5, 20], 300)]), [])
+  // Assembled figure: second base, bare or helmeted head, one-piece copy set aside.
+  const figure = [
+    f("base.stl", [-30, -30, 0], [30, 30, 8], 9000), f("base_v2.stl", [-30, -30, 0], [30, 30, 8], 7000), f("body.stl", [-10, -10, 7], [10, 10, 50], 8000),
+    f("arm_l.stl", [-18, -5, 25], [-8, 5, 45], 900), f("arm_r.stl", [8, -5, 25], [18, 5, 45], 900), f("headnohelmet.stl", [-6, -6, 48], [6, 6, 62], 700), f("helmet.stl", [-7, -7, 48], [7, 7, 63], 800),
+    f("body_with_arms.stl", [150, -10, 7], [186, 10, 50], 9800),
+  ]
+  assert.deepEqual(names(figure), ["base.stl alternative", "body_with_arms.stl apart", "helmet.stl alternative"])
+  assert.equal(defaultGroup(figure).files.length, 5)
+  // A lone part that repeats nothing is never left out: it has to be printed.
+  assert.deepEqual(names([...figure.slice(0, 7), f("leg_rear_l.stl", [100, 90, 40], [120, 110, 60], 2900)]), ["base.stl alternative", "helmet.stl alternative"])
+  // A plain mesh is kept rather than the project holding it.
+  assert.deepEqual(names([f("tree.stl", [0, 0, 0], [80, 80, 190], 318_000), f("star.stl", [90, 0, 0], [100, 30, 10], 1240), f("tree_color.3mf", [0, 0, 0], [80, 80, 193], 317_900)]), ["tree_color.3mf project"])
+  // Parts not measured yet: nothing is guessed.
+  assert.equal(defaultGroup(figure.map((x, i) => (i ? x : { ...x, bbox: null }))).files.length, 8)
+})
+
+test("a figure sharing a side by chance is still assembled; parts lined up along Y are not", () => {
+  const p = (id: number, min: V, max: V) => ({ id, bbox: box(min, max) })
+  assert.equal(isInPlace([p(1, [-35, -21, 60], [32, 28, 150]), p(2, [-34, -21, 70], [-7, 20, 91]), p(3, [-50, -21, 80], [-8, 2, 149]), p(4, [-51, -21, 0], [31, 39, 80])]), true)
+  assert.equal(isInPlace([p(1, [0, 0, 0], [20, 40, 20]), p(2, [30, 0, -5], [50, 20, 9]), p(3, [60, 0, -9], [80, 30, 20])]), false)
+  // Two bodies left where they were sculpted, four legs on the plate.
+  assert.equal(isInPlace([p(1, [-30, -21, -59], [21, 77, -12]), p(2, [-60, -88, -55], [62, 32, 87]), p(3, [0, 70, 0], [64, 107, 20]), p(4, [0, 30, 0], [63, 66, 20]), p(5, [5, 150, 0], [62, 187, 10]), p(6, [5, 110, 0], [62, 147, 10])]), false)
+})
+
+test("models exported with Y up are stood upright", async () => {
+  const lying = async (offset: V) => { // a figure on a flat base, Y up
+    const figure = sphere([8, 30, 8], [0, 35, 0]), base = Buffer.alloc(84 + 12 * 50)
+    base.writeUInt32LE(12, 80)
+    const c = [[-20, 0, -20], [20, 0, -20], [20, 8, -20], [-20, 8, -20], [-20, 0, 20], [20, 0, 20], [20, 8, 20], [-20, 8, 20]]
+    ;[[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]
+      .forEach((t, i) => t.forEach((v, j) => c[v]!.forEach((x, k) => base.writeFloatLE(x + offset[k]!, 84 + i * 50 + 12 + j * 12 + k * 4))))
+    return Promise.all([figure, base].map(async (data) => { const info = parseMesh(".stl", data)!; return { bbox: info.bbox, mesh: (await buildPreview(info.bbox, (tap) => { parseMesh(".stl", data, tap) }, 3000))! } }))
+  }
+  const parts = await lying([0, 0, 0])
+  assert.equal(detectUp(parts, true), "y")
+  const upright = parts.map(({ bbox, mesh }) => { const at = mesh.positions.slice(); for (let i = 0; i < at.length; i += 3) at.set(stand("y", at[i]!, at[i + 1]!, at[i + 2]!), i); return { bbox: standBox("y", bbox), mesh: { ...mesh, positions: at } } })
+  assert.equal(detectUp(upright, true), "z", "already upright: left alone")
+  assert.ok(Math.abs(upright[0]!.bbox.max[2] - 65) < 0.01)
+  for (const up of UPS) { // rotations keep handedness
+    const [x, y, z] = [stand(up, 1, 0, 0), stand(up, 0, 1, 0), stand(up, 0, 0, 1)]
+    const det = x[0] * (y[1] * z[2] - y[2] * z[1]) - y[0] * (x[1] * z[2] - x[2] * z[1]) + z[0] * (x[1] * y[2] - x[2] * y[1])
+    assert.equal(det, 1, up)
+  }
+})
+
 test("the robot prepares opened models first, draws them, and cleans up", async () => {
   const model = (name: string, parts: Record<string, Buffer>) => { for (const [n, b] of Object.entries(parts)) put(`figures/Me/Set/${name}/${n}.stl`, b); }
   model("A", { body: sphere([10, 10, 20], [0, 0, 20]) })
@@ -145,6 +202,22 @@ test("summary: size, material, cost and printers", () => {
   assert.equal(small.enough, false)
   assert.ok(Math.abs(small.cost! - small.amount * 0.03) < 0.01)
   assert.deepEqual([big.fits, big.cost, big.enough], [true, null, null])
+})
+
+test("a hand-made orientation is kept through scans", async () => {
+  const { cleanPatch, editModel } = await import("../server/utils/edit")
+  const db = getDb()
+  const m = db.prepare("SELECT id, path FROM models WHERE name = 'B'").get() as { id: number; path: string }
+  assert.equal(cleanPatch({ up: "sideways" }).empty, true)
+  editModel(db, m, cleanPatch({ up: "x" }))
+  assert.ok(Math.abs(summarize(db, m.id).dims![2] - 50) < 0.3)
+  await computeGeometry(1000)
+  const render = () => (db.prepare("SELECT render FROM models WHERE id = ?").get(m.id) as any).render
+  const before = render()
+  assert.ok(before)
+  await scanLibrary()
+  assert.equal(render(), before, "not drawn again for nothing")
+  assert.ok(Math.abs(summarize(db, m.id).dims![2] - 50) < 0.3)
 })
 
 test("random order: stable for a seed, no repeat between pages", () => {

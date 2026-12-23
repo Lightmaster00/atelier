@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { Object3D, Mesh, MeshStandardMaterial } from "three"
 import type { Bbox } from "~~/shared/geometry"
-import { arrange, isInPlace } from "~~/shared/assembly"
+import { arrange, isInPlace, stand, standBox, UPS } from "~~/shared/assembly"
+import type { Up } from "~~/shared/assembly"
 import { decodePreview } from "~~/shared/preview-format"
 
 /** All the parts of a model in one view: assembled, spread apart or side by side. */
 export interface ViewerPart { id: number; name: string; bbox: Bbox | null; preview_url: string | null }
-const props = defineProps<{ parts: ViewerPart[]; pending?: number }>()
+const props = defineProps<{ parts: ViewerPart[]; pending?: number; up?: Up }>()
+const emit = defineEmits<{ stand: [up: Up] }>()
 const hidden = defineModel<Set<number>>("hidden", { default: () => new Set() })
 const picked = defineModel<number | null>("picked", { default: null })
 const { t } = useI18n()
@@ -17,6 +19,10 @@ const loaded = ref(0)
 const spread = ref(0)
 const ready = computed(() => props.parts.filter((p) => p.bbox && p.preview_url) as Array<ViewerPart & { bbox: Bbox; preview_url: string }>)
 const inPlace = computed(() => ready.value.length > 0 && isInPlace(ready.value))
+const up = computed<Up>(() => props.up ?? "z")
+/** The parts once the model stands on Z. */
+const standing = computed(() => ready.value.map((p) => ({ ...p, bbox: standBox(up.value, p.bbox) })))
+const turn = () => emit("stand", UPS[(UPS.indexOf(up.value) + 1) % UPS.length]!)
 const choice = ref<"assembled" | "flat" | null>(null) // null: follow the detection
 const mode = computed(() => choice.value ?? (inPlace.value ? "assembled" : "flat"))
 const pickedName = computed(() => props.parts.find((p) => p.id === picked.value)?.name)
@@ -35,11 +41,11 @@ function redraw() { if (!frame) frame = requestAnimationFrame(() => { frame = 0;
 
 function place() {
   if (!scene) return
-  const offsets = arrange(ready.value, mode.value === "assembled")
+  const offsets = arrange(standing.value, mode.value === "assembled")
   const all = new THREE.Box3()
-  for (const p of ready.value) all.union(new THREE.Box3(new THREE.Vector3(...p.bbox.min), new THREE.Vector3(...p.bbox.max)))
+  for (const p of standing.value) all.union(new THREE.Box3(new THREE.Vector3(...p.bbox.min), new THREE.Vector3(...p.bbox.max)))
   const middle = all.getCenter(new THREE.Vector3())
-  for (const p of ready.value) {
+  for (const p of standing.value) {
     const mesh = meshes.get(p.id)
     if (!mesh) continue
     mesh.position.set(...offsets.get(p.id)!)
@@ -92,10 +98,13 @@ async function loadParts() {
   const next = async () => {
     for (let p = todo.shift(); p && !closed; p = todo.shift()) {
       try {
+        const way = up.value
         const data = decodePreview(new Uint8Array(await (await fetch(p.preview_url)).arrayBuffer()))
-        if (!data || closed || meshes.has(p.id)) continue
+        if (!data || closed || meshes.has(p.id) || way !== up.value) continue
+        const at = data.positions
+        if (way !== "z") for (let i = 0; i < at.length; i += 3) at.set(stand(way, at[i]!, at[i + 1]!, at[i + 2]!), i)
         const geometry = new THREE.BufferGeometry()
-        geometry.setAttribute("position", new THREE.BufferAttribute(data.positions, 3))
+        geometry.setAttribute("position", new THREE.BufferAttribute(at, 3))
         geometry.setIndex(new THREE.BufferAttribute(data.indices, 1))
         geometry.computeVertexNormals()
         const tint = ready.value.length === 1 ? TINTS[0] : TINTS[ready.value.findIndex((r) => r.id === p!.id) % TINTS.length]
@@ -165,6 +174,12 @@ onMounted(async () => {
 onBeforeUnmount(() => { closed = true; cancelAnimationFrame(frame); stop?.() })
 
 watch(() => ready.value.map((p) => p.id).join(), () => { if (scene) loadParts() })
+watch(up, () => {
+  if (!scene) return
+  for (const mesh of meshes.values()) { scene.remove(mesh); mesh.geometry.dispose(); (mesh.material as MeshStandardMaterial).dispose() }
+  meshes.clear()
+  loadParts()
+})
 watch(mode, () => { place(); frameAll() })
 watch(spread, place)
 watch([hidden, picked], look)
@@ -207,6 +222,7 @@ function showAll() {
       <label v-if="ready.length > 1 && mode === 'assembled'" class="small muted">{{ t("assembly.spread") }} <input v-model.number="spread" type="range" min="0" max="150" /></label>
       <button v-if="hidden.size" class="small" @click="showAll">{{ t("assembly.showAll") }}</button>
       <button class="small" @click="frameAll">{{ t("assembly.recenter") }}</button>
+      <button class="small" :title="t('assembly.standHint')" @click="turn">{{ t("assembly.stand") }}</button>
     </div>
     <p v-if="ready.length > 1 && !inPlace && mode === 'assembled'" class="small muted">{{ t("assembly.notInPlace") }}</p>
   </div>

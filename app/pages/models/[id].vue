@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { defaultGroup } from "~~/shared/assembly"
+import type { Up } from "~~/shared/assembly"
 
 interface FileRow { id: number; rel_path: string; ext: string; size: number; is_image: number; variant_name: string | null; dims: [number, number, number] | null; volume_mm3: number | null; bbox: any; preview_url: string | null; geometry_done: number }
 interface Variant { id: number; name: string; kind: string }
@@ -15,7 +16,7 @@ const { t, tCompleteness, tType, tFit, tResult } = useI18n()
 const route = useRoute()
 const id = Number(route.params.id)
 
-const data = ref<{ model: Record<string, any>; tags: string[]; variants: Variant[]; files: FileRow[]; prints: PrintRow[]; summary: Summary } | null>(null)
+const data = ref<{ model: Record<string, any>; up: Up; tags: string[]; variants: Variant[]; files: FileRow[]; prints: PrintRow[]; summary: Summary } | null>(null)
 const printers = ref<Printer[]>([])
 const stock = ref<Array<Record<string, any>>>([])
 
@@ -99,6 +100,17 @@ const visibleFiles = computed(() => {
   if (variantFilter.value === null) return group.value.files.length ? group.value.files : meshFiles.value
   return variantFilter.value ? meshFiles.value.filter((f) => (f.variant_name ?? "Racine") === variantFilter.value) : meshFiles.value
 })
+// What the default view leaves out, by reason.
+const leftOut = computed(() => {
+  const by = new Map<string, string[]>()
+  for (const { file, why } of group.value.left) by.set(why, [...(by.get(why) ?? []), file.rel_path.split("/").pop()!])
+  return [...by].map(([why, names]) => ({ why, names }))
+})
+async function standUp(up: Up) {
+  data.value!.up = up
+  await $fetch(`/api/models/${id}/meta`, { method: "PATCH", body: { up } }).catch((err: any) => { editError.value = t("common.failed", { msg: err.statusMessage ?? err.message }) })
+  data.value!.summary = (await $fetch<{ summary: Summary }>(`/api/models/${id}`)).summary
+}
 const parts = computed(() => visibleFiles.value.filter(is3d))
 const viewerParts = computed(() => parts.value.map((f) => ({ id: f.id, name: f.rel_path.split("/").pop()!, bbox: f.bbox, preview_url: f.preview_url })))
 watch(variantFilter, () => { hidden.value = new Set(); picked.value = null })
@@ -233,7 +245,7 @@ async function recordPrint() {
           <button :aria-pressed="stage === '3d'" @click="stage = '3d'">{{ t("model.stage3d") }}</button>
           <button :aria-pressed="stage === 'photos'" @click="stage = 'photos'">{{ t("model.stagePhotos", { n: imageFiles.length }) }}</button>
         </div>
-        <AssemblyViewer v-if="stage === '3d'" v-model:hidden="hidden" v-model:picked="picked" :parts="viewerParts" :pending="pending" />
+        <AssemblyViewer v-if="stage === '3d'" v-model:hidden="hidden" v-model:picked="picked" :parts="viewerParts" :pending="pending" :up="data.up" @stand="standUp" />
         <div v-else class="photos">
           <a v-for="f in imageFiles" :key="f.id" :href="fileUrl(f)" target="_blank" rel="noopener"><img :src="fileUrl(f)" :alt="f.rel_path" loading="lazy" /></a>
         </div>
@@ -302,11 +314,14 @@ async function recordPrint() {
     <!-- Parts + Print -->
     <div class="panel">
       <h2 style="margin-top: 0">{{ t("model.parts") }}</h2>
-      <div v-if="data.variants.length > 1" class="tabs">
+      <div v-if="data.variants.length > 1 || leftOut.length" class="tabs">
         <button :aria-pressed="variantFilter === null" @click="variantFilter = null">{{ t("model.recommended") }}</button>
-        <button v-for="v in data.variants" :key="v.id" :aria-pressed="variantFilter === v.name" @click="variantFilter = v.name">{{ v.name === "Racine" ? t("model.rootVariant") : v.name }}</button>
+        <button v-for="v in data.variants.length > 1 ? data.variants : []" :key="v.id" :aria-pressed="variantFilter === v.name" @click="variantFilter = v.name">{{ v.name === "Racine" ? t("model.rootVariant") : v.name }}</button>
         <button :aria-pressed="variantFilter === ''" @click="variantFilter = ''">{{ t("model.allVariants") }}</button>
       </div>
+      <ul v-if="variantFilter === null && leftOut.length" class="left small muted">
+        <li v-for="l in leftOut" :key="l.why">{{ t(`left.${l.why}`, { n: l.names.length }) }} {{ l.names.slice(0, 6).join(", ") }}<template v-if="l.names.length > 6">…</template></li>
+      </ul>
       <div class="scroll">
         <table>
           <thead><tr>
@@ -453,6 +468,7 @@ async function recordPrint() {
 .fits td { padding: 0.35rem 0.6rem 0.35rem 0; }
 .actions { display: flex; gap: 0.8rem; align-items: center; }
 .jump { padding: 0.45rem 0.9rem; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+.left { margin: 0 0 0.8rem; padding-left: 1.1rem; overflow-wrap: anywhere; }
 .scroll { overflow: auto; max-height: 32rem; }
 .name { overflow-wrap: anywhere; min-width: 12rem; }
 .row-actions { white-space: nowrap; text-align: right; }

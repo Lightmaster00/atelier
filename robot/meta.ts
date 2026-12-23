@@ -15,6 +15,8 @@ export interface Meta3d {
   creator?: string
   type?: string
   tags?: string[]
+  /** Axis pointing up, chosen by hand: z, y, -y, -z, x or -x. */
+  up?: string
   /** Unvalidated AI suggestion (“To verify” queue) — never treated as a license. */
   license_suggestion?: string
   /** Keys locked by manual correction. */

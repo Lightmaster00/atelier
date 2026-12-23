@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3"
-import { defaultGroup, isInPlace, unionBox } from "./assembly"
-import type { Part } from "./assembly"
+import { defaultGroup, isInPlace, isUp, standBox, unionBox } from "./assembly"
+import type { Part, Up } from "./assembly"
 import { bboxDims, fitInPrinter } from "./geometry"
 import type { Bbox } from "./geometry"
 
@@ -45,15 +45,22 @@ export function summaryContext(db: Database.Database): Context {
   }
 }
 
+/** The way the model stands: the hand-made choice, else what the robot found, else Z. */
+export function modelUp(db: Database.Database, modelId: number): Up {
+  const { up } = (db.prepare("SELECT COALESCE(up_manual, up) AS up FROM models WHERE id = ?").get(modelId) ?? {}) as { up?: string }
+  return isUp(up) ? up : "z"
+}
+
 export function summarize(db: Database.Database, modelId: number, context = summaryContext(db)): ModelSummary {
   const rows = db.prepare(
-    `SELECT f.id, f.bbox_json, f.volume_mm3, v.name AS variant FROM model_files f LEFT JOIN variants v ON v.id = f.variant_id
+    `SELECT f.id, f.rel_path, f.bbox_json, f.volume_mm3, v.name AS variant FROM model_files f LEFT JOIN variants v ON v.id = f.variant_id
      WHERE f.model_id = ? AND f.ext IN ('.stl', '.obj', '.3mf')`,
-  ).all(modelId) as Array<{ id: number; bbox_json: string | null; volume_mm3: number | null; variant: string | null }>
-  const { files } = defaultGroup(rows.map((r) => ({ ...r, hasMesh: true })))
-  const measured = files.filter((f) => f.bbox_json)
-  const parts: Part[] = measured.map((f) => ({ id: f.id, bbox: JSON.parse(f.bbox_json!).bbox as Bbox }))
-  const inPlace = parts.length > 0 && parts.length === files.length && isInPlace(parts)
+  ).all(modelId) as Array<{ id: number; rel_path: string; bbox_json: string | null; volume_mm3: number | null; variant: string | null }>
+  const up = modelUp(db, modelId)
+  const { files } = defaultGroup(rows.map((r) => ({ ...r, hasMesh: true, bbox: r.bbox_json ? (JSON.parse(r.bbox_json).bbox as Bbox) : null })))
+  const measured = files.filter((f) => f.bbox)
+  const parts: Part[] = measured.map((f) => ({ id: f.id, bbox: standBox(up, f.bbox!) }))
+  const inPlace = parts.length > 0 && parts.length === files.length && isInPlace(measured.map((f) => ({ id: f.id, bbox: f.bbox! })))
   const volume = measured.reduce((n, f) => n + (f.volume_mm3 ?? 0), 0) / 1000
   const reach = (p: Part) => Math.max(...bboxDims(p.bbox))
   const largest = parts.length ? parts.reduce((a, b) => (reach(b) > reach(a) ? b : a)) : null

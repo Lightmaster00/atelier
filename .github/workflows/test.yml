@@ -26,3 +26,25 @@ jobs:
         run: npm audit --audit-level=moderate
       - name: Build
         run: npx nuxi build
+
+  # Builds the image and starts it on a one-model library. Nothing is published.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the image
+        run: docker build -t atelier:test .
+      - name: Start it and wait for the first model
+        run: |
+          model="$RUNNER_TEMP/library/parts/figures/Me/Set/Cube"
+          mkdir -p "$model" "$RUNNER_TEMP/appdata"
+          printf 'v 0 0 0\nv 10 0 0\nv 0 10 0\nv 0 0 10\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 1 4 3\n' > "$model/part.obj"
+          docker run -d --name atelier -p 3000:3000 -v "$RUNNER_TEMP/library:/data/library" -v "$RUNNER_TEMP/appdata:/data/appdata" atelier:test
+          for i in $(seq 60); do
+            if curl -fsS -o /dev/null http://localhost:3000/ && sudo find "$RUNNER_TEMP/appdata/previews" -name '*.png' 2>/dev/null | grep -q .; then
+              test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/models)" = 401
+              echo "started, model read and drawn"; exit 0
+            fi
+            sleep 2
+          done
+          docker logs atelier; exit 1
