@@ -2,7 +2,7 @@
 import { defaultGroup } from "~~/shared/assembly"
 import type { Up } from "~~/shared/assembly"
 
-interface FileRow { id: number; rel_path: string; ext: string; size: number; is_image: number; variant_name: string | null; dims: [number, number, number] | null; volume_mm3: number | null; bbox: any; preview_url: string | null; geometry_done: number }
+interface FileRow { id: number; rel_path: string; ext: string; size: number; is_image: number; variant_name: string | null; dims: [number, number, number] | null; volume_mm3: number | null; bbox: any; preview_url: string | null; thumb_url: string | null; large_url: string | null; geometry_done: number }
 interface Variant { id: number; name: string; kind: string }
 interface PrintRow { id: number; result: string; notes: string | null; est_amount: number | null; cost: number | null; printer_name: string | null; created_at: string; photo_path: string | null }
 interface Summary { parts: number; measured: number; in_place: boolean; dims: number[] | null; largest_part: number[] | null; volume_cm3: number; printers: Array<{ id: number; name: string; fits: boolean; max_scale: number; amount: number; unit: string; cost: number | null; enough: boolean | null }> }
@@ -263,10 +263,10 @@ async function recordPrint() {
     <div class="top">
       <section class="show">
         <AssemblyViewer v-if="stage === '3d'" v-model:hidden="hidden" v-model:picked="picked" :parts="viewerParts" :pending="pending" :up="data.up" @stand="standUp" />
-        <a v-else class="photo scene" :href="fileUrl(imageFiles[photo]!)" target="_blank" rel="noopener"><img :src="fileUrl(imageFiles[photo]!)" :alt="imageFiles[photo]!.rel_path" /></a>
+        <a v-else class="photo scene" :href="fileUrl(imageFiles[photo]!)" target="_blank" rel="noopener"><img :src="imageFiles[photo]!.large_url ?? fileUrl(imageFiles[photo]!)" :alt="imageFiles[photo]!.rel_path" /></a>
         <div v-if="imageFiles.length" class="film">
           <button v-if="parts.length" :aria-pressed="stage === '3d'" class="cube" @click="stage = '3d'">{{ t("model.stage3d") }}</button>
-          <button v-for="(f, i) in imageFiles.slice(0, 24)" :key="f.id" :aria-pressed="stage === 'photos' && photo === i" :aria-label="t('peek.photo', { n: i + 1 })" @click="stage = 'photos'; photo = i"><img :src="fileUrl(f)" alt="" loading="lazy" /></button>
+          <button v-for="(f, i) in imageFiles.slice(0, 24)" :key="f.id" :aria-pressed="stage === 'photos' && photo === i" :aria-label="t('peek.photo', { n: i + 1 })" @click="stage = 'photos'; photo = i"><img :src="f.thumb_url ?? fileUrl(f)" alt="" loading="lazy" /></button>
         </div>
       </section>
 

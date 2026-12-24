@@ -78,10 +78,5 @@ export function useI18n() {
     return dicts[locale.value][key] ?? dicts.en[key] ?? v
   }
 
-  function tConfidence(v: string): string {
-    const key = `confidence.${v}`
-    return dicts[locale.value][key] ?? dicts.en[key] ?? v
-  }
-
-  return { t, locale, setLocale, initLocale, tCompleteness, tType, tFit, tResult, tConfidence }
+  return { t, locale, setLocale, initLocale, tCompleteness, tType, tFit, tResult }
 }

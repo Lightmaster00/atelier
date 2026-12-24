@@ -9,6 +9,8 @@ export const config = {
   libraryPath: process.env.ATELIER_LIBRARY_PATH ?? "",
   /** Watched arrival folder, e.g. /data/library/arrivee */
   arriveePath: process.env.ATELIER_ARRIVEE_PATH ?? "",
+  /** Files being added: hidden folder of the library, so that filing them is a simple rename. */
+  depotPath: process.env.ATELIER_LIBRARY_PATH ? path.join(path.resolve(process.env.ATELIER_LIBRARY_PATH), ".depot") : "",
   /** Models set aside until the identification robot knows them. Default: “a-identifier” next to the library. */
   identifyPath: process.env.ATELIER_IDENTIFY_PATH ?? (process.env.ATELIER_LIBRARY_PATH ? path.join(path.dirname(path.resolve(process.env.ATELIER_LIBRARY_PATH)), "a-identifier") : ""),
   /** SQLite database, thumbnails, license dictionary */

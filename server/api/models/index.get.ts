@@ -1,4 +1,3 @@
-import path from "node:path"
 import { getDb } from "~~/shared/db"
 import { buildFilter } from "~~/shared/library"
 
@@ -24,17 +23,9 @@ export default defineEventHandler((event) => {
   const rows = db
     .prepare(
       `SELECT m.*,
-              (SELECT COUNT(*) FROM model_files f WHERE f.model_id = m.id AND f.is_image = 0) AS file_count,
-              (SELECT f.rel_path FROM model_files f WHERE f.model_id = m.id AND f.is_image = 1 ORDER BY f.rel_path LIMIT 1) AS cover
+              (SELECT COUNT(*) FROM model_files f WHERE f.model_id = m.id AND f.is_image = 0) AS file_count
        FROM models m WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
-    .all(...params, limit, offset) as Array<Record<string, unknown> & { path: string; cover: string | null }>
-
-  // Thumbnail: path relative to the library root, served by /api/file.
-  const root = path.resolve(process.env.ATELIER_LIBRARY_PATH ?? "")
-  return rows.map(({ cover, ...row }) => ({
-    ...row,
-    render_url: row.render ? `/api/preview/${row.render}` : null,
-    cover_url: cover ? `/api/file?path=${encodeURIComponent(path.relative(root, path.join(row.path, cover)))}` : null,
-  }))
+    .all(...params, limit, offset) as Array<Record<string, unknown> & { cover: string | null; render: string | null }>
+  return rows.map(({ cover, ...row }) => ({ ...row, render_url: drawingUrl(row.render), cover_url: thumbUrl(cover) }))
 })

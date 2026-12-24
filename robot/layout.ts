@@ -1,3 +1,5 @@
+import type Database from "better-sqlite3"
+import { getDb } from "../shared/db"
 import { config } from "./config"
 
 /**
@@ -45,4 +47,17 @@ export function fieldsFromPath(segments: string[], layout: LayoutField[]): Folde
   const used = layoutFor(segments.length, layout)
   if (used) used.forEach((field, i) => { out[field] = segments[i]! })
   return out
+}
+
+/** Same folder levels as the rest of the library (the depth seen by the last scan). */
+export function usedLayout(db: Database.Database): LayoutField[] {
+  const seen = db.prepare("SELECT value FROM scan_state WHERE key = 'model_depth'").get() as { value: string } | undefined
+  const configured = configuredLayout()
+  return (!config.layout && seen && layoutFor(Number(seen.value), configured)) || configured
+}
+
+/** Folder names of a model to file. A name is one folder: it can never climb out of the library. */
+export function targetSegments(filing: { category: string; license?: string; creator: string; collection: string; name: string }): string[] {
+  const values = { ...filing, license: filing.license || UNKNOWN_LICENSE, model: filing.name }
+  return usedLayout(getDb()).map((field) => values[field].replace(/[/\\\0]/g, "-").replace(/^\.+$/, "-").trim() || "-")
 }

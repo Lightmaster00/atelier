@@ -15,8 +15,7 @@ after(() => rmSync(base, { recursive: true, force: true }))
 
 const { scanLibrary } = await import("../robot/inventory")
 const { computeGeometry } = await import("../robot/previews")
-const { targetSegments } = await import("../robot/arrivee")
-const { fieldsFromPath, parseLayout } = await import("../robot/layout")
+const { fieldsFromPath, parseLayout, targetSegments } = await import("../robot/layout")
 const { parseSheet } = await import("../robot/sheet")
 const { extractFromFolderName } = await import("../robot/licenses")
 const { getDb } = await import("../shared/db")
@@ -178,7 +177,7 @@ test("the 0.1 database is migrated with its search index", async () => {
   const { ensureLibrary } = await import("../shared/library")
   const db = new Database(":memory:")
   db.exec(`CREATE TABLE models (id INTEGER PRIMARY KEY, path TEXT UNIQUE, name TEXT, license TEXT, character_name TEXT, creator TEXT, collection TEXT, updated_at TEXT);
-           CREATE TABLE model_files (id INTEGER PRIMARY KEY, model_id INTEGER, ext TEXT, size INTEGER);
+           CREATE TABLE model_files (id INTEGER PRIMARY KEY, model_id INTEGER, rel_path TEXT, ext TEXT, size INTEGER, is_image INTEGER DEFAULT 0);
            CREATE VIRTUAL TABLE models_fts USING fts5(model_id UNINDEXED, title, license, character_name, tokenize = 'trigram');
            INSERT INTO models (id, path, name, creator, updated_at) VALUES (7, '/x', 'Dragon', 'Gambody', '2026-01-01');`)
   ensureLibrary(db)
@@ -193,7 +192,7 @@ test("library page: folders, families and pictures", () => {
   const pokemon = licenses.find((g) => g.value === "Pokémon")!
   assert.equal(pokemon.universe, "games")
   assert.ok(pokemon.count >= 2 && licenses.every((g, i) => i === 0 || licenses[i - 1]!.count >= g.count))
-  assert.equal(pokemon.image, "render.jpg", "a model with a photo stands for the folder")
+  assert.ok(pokemon.cover, "a model with a photo stands for the folder")
   const total = db.prepare("SELECT COUNT(*) AS n FROM models WHERE missing_since IS NULL AND held = 0 AND nsfw = 0").get() as { n: number }
   assert.equal(licenses.reduce((n, g) => n + g.count, 0), total.n)
   assert.deepEqual(search({ license: "Pokémon", universe: "comics" }), [])

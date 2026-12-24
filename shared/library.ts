@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3"
+import { createHash } from "node:crypto"
 import path from "node:path"
 import { UNIVERSES, universeOf } from "./names"
 
@@ -30,6 +31,27 @@ export function ensureLibrary(db: Database.Database) {
   const fresh = !(db.prepare("PRAGMA table_info(models)").all() as Array<{ name: string }>).some((c) => c.name === "universe")
   addColumn(db, "models", "universe TEXT") // family of its license: comics, games, anime… (shared/names.ts)
   addColumn(db, "models", "held INTEGER NOT NULL DEFAULT 0") // set aside, waiting to be identified
+  addColumn(db, "models", "cover TEXT") // thumb key of the picture that stands for the model
+  addColumn(db, "models", "organized_at TEXT") // last check by the organizer (robot/organize.ts)
+  addColumn(db, "models", "names_kept INTEGER NOT NULL DEFAULT 0") // put back by hand: the organizer leaves it alone
+  addColumn(db, "model_files", "thumb TEXT") // pictures only: name of its thumbnails in appdata/thumbs
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_model_files_thumb ON model_files(thumb) WHERE thumb IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_model_files_size ON model_files(size);
+    CREATE TABLE IF NOT EXISTS organize_moves (
+      id INTEGER PRIMARY KEY, model_id INTEGER NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+      from_path TEXT NOT NULL, to_path TEXT NOT NULL, files_json TEXT NOT NULL, sheet_before TEXT,
+      status TEXT NOT NULL, -- pending | done | undone
+      at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS drops (
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+      status TEXT NOT NULL, -- uploading | waiting | working | done | duplicate | failed
+      source_path TEXT, source_mark TEXT, options_json TEXT NOT NULL DEFAULT '{}',
+      model_id INTEGER REFERENCES models(id) ON DELETE SET NULL, note TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')), finished_at TEXT
+    );
+  `)
   db.exec(`
     CREATE TABLE IF NOT EXISTS identify_jobs (
       model_id INTEGER PRIMARY KEY REFERENCES models(id) ON DELETE CASCADE,
@@ -77,6 +99,16 @@ export function ensureLibrary(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_models_signature ON models(signature);
   `)
 
+  // Libraries indexed before thumbnails existed.
+  const bare = db.prepare("SELECT f.id, f.rel_path, f.size, m.path FROM model_files f JOIN models m ON m.id = f.model_id WHERE f.is_image = 1 AND f.thumb IS NULL").all() as Array<{ id: number; rel_path: string; size: number; path: string }>
+  if (bare.length) {
+    const set = db.prepare("UPDATE model_files SET thumb = ? WHERE id = ?")
+    db.transaction(() => {
+      for (const f of bare) set.run(thumbKey(path.join(f.path, f.rel_path), f.size), f.id)
+      db.exec(`UPDATE models SET cover = ${COVER_OF("models.id")}`)
+    }).immediate()
+  }
+
   // The full-text index gained columns: rebuild it from the tables.
   const fts = db.prepare("PRAGMA table_info(models_fts)").all() as Array<{ name: string }>
   if (!fts.some((c) => c.name === "tags")) {
@@ -93,6 +125,12 @@ export function ensureLibrary(db: Database.Database) {
     db.transaction(() => { for (const { id } of db.prepare("SELECT id FROM models").all() as Array<{ id: number }>) indexModel(db, id) })()
   }
 }
+
+/** Name of the thumbnails of a picture. Kept in the database when the file is renamed. */
+export const thumbKey = (file: string, size: number) => createHash("sha1").update(`${file}\0${size}`).digest("hex")
+/** Pictures at the root of the model come before those of its sub-folders. */
+const COVER_OF = (id: string) => `(SELECT f.thumb FROM model_files f WHERE f.model_id = ${id} AND f.is_image = 1 AND f.size > 0 ORDER BY instr(f.rel_path, '/') > 0, f.rel_path LIMIT 1)`
+export const refreshCover = (db: Database.Database, id: number) => { db.prepare(`UPDATE models SET cover = ${COVER_OF("models.id")} WHERE id = ?`).run(id) }
 
 /** Refreshes one model in the full-text index (its rowid is the model id). */
 export function indexModel(db: Database.Database, id: number) {
@@ -138,7 +176,7 @@ function shuffled(seed: string): string {
   return `((m.id * 7919 + ${n}) * 104729) % 1000003, m.id`
 }
 
-export interface Group { value: string; count: number; universe: string; model_id: number; path: string; image: string | null; render: string | null }
+export interface Group { value: string; count: number; universe: string; model_id: number; cover: string | null; render: string | null }
 const GROUPS = ["license", "creator", "collection", "category"] as const
 export type GroupBy = (typeof GROUPS)[number]
 export const isGroupBy = (v: unknown): v is GroupBy => GROUPS.includes(v as GroupBy)
@@ -147,14 +185,13 @@ export const isGroupBy = (v: unknown): v is GroupBy => GROUPS.includes(v as Grou
 export function groups(db: Database.Database, by: GroupBy, query: Record<string, unknown>): Group[] {
   const { where, params } = buildFilter(query)
   return (db.prepare(
-    `WITH pictures AS (SELECT model_id, MIN(rel_path) AS image FROM model_files WHERE is_image = 1 GROUP BY model_id),
-     ranked AS (
-       SELECT COALESCE(m.${by}, '') AS value, m.universe, m.id AS model_id, m.path, p.image, m.render,
+    `WITH ranked AS (
+       SELECT COALESCE(m.${by}, '') AS value, m.universe, m.id AS model_id, m.cover, m.render,
               COUNT(*) OVER (PARTITION BY COALESCE(m.${by}, '')) AS count,
-              ROW_NUMBER() OVER (PARTITION BY COALESCE(m.${by}, '') ORDER BY m.nsfw, p.image IS NULL, m.render IS NULL, m.total_size DESC, m.id) AS rank
-       FROM models m LEFT JOIN pictures p ON p.model_id = m.id WHERE ${where}
+              ROW_NUMBER() OVER (PARTITION BY COALESCE(m.${by}, '') ORDER BY m.nsfw, m.cover IS NULL, m.render IS NULL, m.total_size DESC, m.id) AS rank
+       FROM models m WHERE ${where}
      )
-     SELECT value, count, universe, model_id, path, image, render FROM ranked WHERE rank = 1 ORDER BY count DESC, value COLLATE NOCASE`,
+     SELECT value, count, universe, model_id, cover, render FROM ranked WHERE rank = 1 ORDER BY count DESC, value COLLATE NOCASE`,
   ).all(...params) as Group[]).map((g) => ({ ...g, universe: UNIVERSES.includes(g.universe as never) ? g.universe : "other" }))
 }
 

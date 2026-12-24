@@ -1,14 +1,15 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type Database from "better-sqlite3"
-import { getDb, getSetting } from "../shared/db"
+import { getDb, getMode } from "../shared/db"
 import { cleanName } from "../shared/names"
 import { certain, cleanTitle, creatorFromText, folderName, normalize, rank, recurringCreators, searchText } from "../shared/identify"
 import type { Candidate, Local, Scored } from "../shared/identify"
 import { findLicenseIssues } from "../shared/cleanup"
-import { indexModel, setTags, UNKNOWN_CREATOR } from "../shared/library"
+import { indexModel, refreshCover, setTags, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
 import { config } from "./config"
-import { targetSegments } from "./arrivee"
+import { handOver } from "./owner"
+import { targetSegments } from "./layout"
 import { metaPath, readMeta, saveMeta } from "./meta"
 import type { WebInfo } from "./meta"
 import { cleanTags } from "./sheet"
@@ -36,7 +37,7 @@ function localOf(db: Database.Database, m: ModelRow): Local {
 // ---------------------------------------------------------------- filing
 
 /** Existing folder of that name whatever its case or accents: no “Thorgal” next to “THORGAL”. */
-function existingName(parent: string, name: string): string | undefined {
+export function existingName(parent: string, name: string): string | undefined {
   try {
     const key = (s: string) => folderName(s).toLowerCase() // “Clair Obscur: Expedition 33” is found too
     const all = readdirSync(parent)
@@ -83,12 +84,15 @@ export function moveFolder(from: string, to: string) {
     renameSync(partial, to)
     rmSync(from, { recursive: true })
   }
+  handOver(to)
 }
 
 /** Removes the folders left empty by a move, never the root itself. */
-function pruneEmpty(dir: string, root: string) {
+export function pruneEmpty(dir: string, root: string) {
   while (dir.startsWith(root + path.sep)) {
     try {
+      const left = readdirSync(dir)
+      if (left.length && left.every((f) => f === ".DS_Store" || f === "Thumbs.db")) for (const f of left) rmSync(path.join(dir, f))
       rmdirSync(dir) // refuses a folder that is not empty
     } catch {
       return
@@ -120,6 +124,8 @@ export async function applyIdentity(modelId: number, filing: Filing, from: Parti
   const hasPicture = !!db.prepare("SELECT 1 FROM model_files WHERE model_id = ? AND is_image = 1").get(m.id)
   const picture = !hasPicture && from?.image ? await downloadImage(from.image).catch(() => null) : null
 
+  if (getModel(db, m.id)?.path !== m.path) throw new Error("this model has just moved: try again")
+
   const web: WebInfo = {
     name: filing.name, creator: filing.creator, license: filing.license || undefined, collection: filing.collection,
     description: from?.description, source_url: from?.url, site: from?.site, tags: cleanTags(from?.tags).slice(0, 15),
@@ -148,7 +154,11 @@ export async function applyIdentity(modelId: number, filing: Filing, from: Parti
         description = COALESCE(?, description), source_url = COALESCE(?, source_url), updated_at = datetime('now') WHERE id = ?`)
       .run(target, filing.name, filing.creator, filing.license || null, filing.collection, web.description ?? null, web.source_url ?? null, m.id)
     if (web.tags?.length && !meta.locks.tags) setTags(db, m.id, cleanTags([...(meta.tags ?? []), ...web.tags]))
-    if (imageAdded) db.prepare("INSERT INTO model_files (model_id, rel_path, ext, size, is_image, geometry_done) VALUES (?, ?, ?, ?, 1, 1)").run(m.id, imageName, picture!.ext, picture!.data.length)
+    if (imageAdded) {
+      db.prepare("INSERT INTO model_files (model_id, rel_path, ext, size, is_image, geometry_done, thumb) VALUES (?, ?, ?, ?, 1, 1, ?)")
+        .run(m.id, imageName, picture!.ext, picture!.data.length, thumbKey(path.join(target, imageName!), picture!.data.length))
+      refreshCover(db, m.id)
+    }
     db.prepare("INSERT INTO identify_jobs (model_id, status, checked_at) VALUES (?, 'done', datetime('now')) ON CONFLICT(model_id) DO UPDATE SET status = 'done', checked_at = excluded.checked_at, note = NULL").run(m.id)
     indexModel(db, m.id)
   })()
@@ -175,7 +185,10 @@ export function undoMove(id: number): boolean {
     db.prepare("UPDATE identify_moves SET undone_at = datetime('now') WHERE id = ?").run(id)
     // The next scan reads the rest back from the folder.
     db.prepare("UPDATE models SET path = ?, held = ?, name = ? WHERE id = ?").run(mv.from_path, mv.was_held, mv.name_before, mv.model_id)
-    if (mv.image) db.prepare("DELETE FROM model_files WHERE model_id = ? AND rel_path = ?").run(mv.model_id, mv.image)
+    if (mv.image) {
+      db.prepare("DELETE FROM model_files WHERE model_id = ? AND rel_path = ?").run(mv.model_id, mv.image)
+      refreshCover(db, mv.model_id)
+    }
     // Not proposed again by the robot: someone said no.
     db.prepare("UPDATE identify_jobs SET status = 'skipped' WHERE model_id = ?").run(mv.model_id)
     indexModel(db, mv.model_id)
@@ -227,7 +240,7 @@ export function availableSources(db: Database.Database): Source[] {
 }
 
 /** Creators already in the library, plus those that sign many names. */
-function knownCreators(db: Database.Database): string[] {
+export function knownCreators(db: Database.Database): string[] {
   const rows = db.prepare("SELECT DISTINCT creator FROM models WHERE creator NOT IN ('', ?) AND missing_since IS NULL").all(UNKNOWN_CREATOR) as Array<{ creator: string }>
   const names = db.prepare("SELECT name, license FROM models WHERE missing_since IS NULL").all() as Array<{ name: string; license: string | null }>
   return [...rows.map((r) => r.creator), ...recurringCreators(names)]
@@ -314,7 +327,7 @@ export function nextModel(db: Database.Database): number | null {
      WHERE m.missing_since IS NULL AND m.mesh_count > 0
        AND (j.model_id IS NULL OR (j.status = 'nothing' AND j.checked_at < datetime('now', '-60 days')))
        AND (m.held = 1 OR m.creator IS NULL OR m.creator IN ('', ?) OR m.source_url IS NULL)
-     ORDER BY m.held DESC, (m.creator IS NULL OR m.creator IN ('', ?)) DESC, m.id LIMIT 1`,
+     ORDER BY m.held DESC, (m.creator IS NULL OR m.creator IN ('', ?)) DESC, m.id DESC LIMIT 1`,
   ).get(UNKNOWN_CREATOR, UNKNOWN_CREATOR) as { id: number } | undefined
   return row?.id ?? null
 }
@@ -339,7 +352,7 @@ export async function identifyLoop() {
     let current: number | null = null
     try {
       const db = getDb()
-      const mode = getSetting(db, "identify_mode", "off")
+      const mode = getMode(db, "identify")
       const online = mode !== "off" && availableSources(db).length > 0
       const id = online ? nextModel(db) : mode === "auto" ? nextLocal(db) : null
       if (id !== null) {

@@ -12,16 +12,16 @@ export default defineEventHandler((event) => {
     shortlist: count("SELECT COUNT(*) AS n FROM shortlist"),
     queue: count("SELECT COUNT(*) AS n FROM print_queue WHERE status != 'fait'"),
     printers: count("SELECT COUNT(*) AS n FROM printers"),
-    tidy: count("SELECT COUNT(*) AS n FROM tidy_queue WHERE status = 'en_attente'"),
+    drops: count("SELECT COUNT(*) AS n FROM drops WHERE status IN ('duplicate', 'failed')"),
     categories: db.prepare(`SELECT COALESCE(category, '') AS value, COUNT(*) AS count FROM models WHERE ${shown} GROUP BY 1 ORDER BY 2 DESC`).all(),
   }
   if (getQuery(event).counts) return { counts }
 
   const nsfw = getQuery(event).nsfw === "show" ? "" : "AND m.nsfw = 0"
-  const picture = db.prepare(`SELECT m.path, m.render, ${FIRST_IMAGE} AS image FROM models m WHERE m.id = ?`)
+  const picture = db.prepare(`SELECT cover, render FROM models WHERE id = ?`)
   const withPicture = (id: number) => {
-    const p = picture.get(id) as { path: string; render: string | null; image: string | null }
-    return { cover: coverUrl(p.path, p.image), drawing: drawingUrl(p.render) }
+    const p = picture.get(id) as { cover: string | null; render: string | null }
+    return { cover: thumbUrl(p.cover), drawing: drawingUrl(p.render) }
   }
   // Added together (a first scan) is not “new”: only what came after counts.
   const recent = db.prepare(

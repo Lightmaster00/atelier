@@ -12,7 +12,7 @@ Self-hosted web app (**Atelier**) to manage a 3D model library: per-model pages,
 app/pages/            Nuxt UI: index (library), models/[id] (model page),
                       materials, printers, history, files (queues), settings
 app/i18n/             EN and FR dictionaries + useI18n composable
-server/api/           REST API: models, facets, scan, queue/tidy, printers,
+server/api/           REST API: models, facets, scan, drops, organize, printers,
                       presets, materials, prints, estimate, export, file,
                       decoupes/upload, settings, spoolman/import
 shared/
@@ -36,7 +36,9 @@ robot/
   completeness.ts     Complete / Incomplete x/y / numbered gaps / L-R pairs
   sources.ts          Cults3D, MyMiniFactory, Thingiverse, SearXNG, link previews
   identify.ts         Identification robot: search, filing, undo
-  arrivee.ts          Arrival folder: zip extraction, auto-filing or queue
+  drops.ts            Added files: extraction, naming, filing, duplicates; arrival folder
+  organize.ts         Organizer: folder and file names, journal, undo
+  thumbs.ts           Small copies of the photos
   meta.ts             .meta3d.json — source of truth, manual locks
 Dockerfile            One container: Nitro + robot
 docker-compose.yml    Unraid setup (parts, arrival, appdata)

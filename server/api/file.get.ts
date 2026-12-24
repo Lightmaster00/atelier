@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, statSync } from "node:fs"
+import { createReadStream, statSync } from "node:fs"
 import path from "node:path"
 import { config } from "../../robot/config"
 import { contentDisposition } from "~~/shared/content-disposition"
@@ -24,9 +24,20 @@ export default defineEventHandler((event) => {
   if (!process.env.ATELIER_LIBRARY_PATH || !allowed) {
     throw createError({ statusCode: 403, statusMessage: "path outside the library" })
   }
-  if (!existsSync(abs) || !statSync(abs).isFile()) {
+  const stat = statSync(abs, { throwIfNoEntry: false })
+  if (!stat?.isFile()) {
     throw createError({ statusCode: 404, statusMessage: "fichier introuvable" })
   }
+
+  // Asked again, an unchanged file is not read again.
+  const tag = `"${stat.size.toString(36)}-${Math.trunc(stat.mtimeMs).toString(36)}"`
+  setResponseHeader(event, "etag", tag)
+  setResponseHeader(event, "cache-control", "private, max-age=3600")
+  if (getRequestHeader(event, "if-none-match") === tag) {
+    setResponseStatus(event, 304)
+    return null
+  }
+  setResponseHeader(event, "content-length", stat.size)
 
   const ext = path.extname(abs).toLowerCase()
   setResponseHeader(event, "content-type", MIME[ext] ?? "application/octet-stream")

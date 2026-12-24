@@ -14,6 +14,10 @@ COPY . .
 RUN npm run build
 
 FROM node:22-bookworm-slim
+# bsdtar opens the .zip, .7z and .rar files dropped into the library.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libarchive-tools \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
 # Defaults matching the standard container mounts (Unraid template, docker-compose):

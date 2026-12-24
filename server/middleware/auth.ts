@@ -1,3 +1,4 @@
+import { getDb } from "~~/shared/db"
 import { getUser } from "../utils/auth"
 
 /**
@@ -16,11 +17,20 @@ const ADMIN_WRITE_PREFIXES = [
   "/api/settings",
   "/api/spoolman",
   "/api/materials",
-  "/api/queue/tidy",
+  "/api/drops",
+  "/api/organize",
   "/api/identify",
   "/api/scan",
   "/api/auth/token",
 ]
+
+let noted = 0
+/** The robot leaves the disks alone while someone is looking. */
+function noteVisit() {
+  if (Date.now() - noted < 5000) return
+  noted = Date.now()
+  getDb().prepare("INSERT INTO scan_state (key, value) VALUES ('last_visit', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(noted))
+}
 
 export default defineEventHandler((event) => {
   const path = event.path.split("?")[0]
@@ -43,4 +53,5 @@ export default defineEventHandler((event) => {
 
   // The authenticated user is available to handlers via event.context.user
   event.context.user = user
+  noteVisit()
 })

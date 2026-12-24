@@ -99,9 +99,10 @@ const PENDING = `f.geometry_done = 0 AND f.size > 0 AND m.missing_since IS NULL 
 
 /**
  * Reads the meshes not read yet, for at most `budgetMs`. First the models
- * someone just opened, then the shortlist and the print queue, then the rest.
+ * someone just opened, then the shortlist and the print queue, then the rest
+ * (`askedOnly`: not the rest, the disks are busy showing pages).
  */
-export async function computeGeometry(budgetMs: number): Promise<{ done: number; left: number }> {
+export async function computeGeometry(budgetMs: number, askedOnly = () => false): Promise<{ done: number; left: number }> {
   const db = getDb()
   const COLUMNS = "f.id, f.model_id, f.rel_path, f.ext, f.size, m.path, m.mesh_count"
   const first = (source: string) => db.prepare(
@@ -135,7 +136,7 @@ export async function computeGeometry(budgetMs: number): Promise<{ done: number;
     }
   }
   do { // at least one part per call
-    const f = (queues[0]!.get(...EXTS) ?? queues[1]!.get(...EXTS) ?? following.get(...EXTS)) as
+    const f = (queues[0]!.get(...EXTS) ?? queues[1]!.get(...EXTS) ?? (askedOnly() ? undefined : following.get(...EXTS))) as
       | { id: number; model_id: number; rel_path: string; ext: string; size: number; path: string; mesh_count: number }
       | undefined
     if (!f) break

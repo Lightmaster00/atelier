@@ -1,4 +1,3 @@
-import path from "node:path"
 import { getDb } from "~~/shared/db"
 import { buildFilter, groups, isGroupBy } from "~~/shared/library"
 import { collectionLabel } from "~~/shared/names"
@@ -11,7 +10,6 @@ export default defineEventHandler((event) => {
   const query = getQuery(event)
   if (!isGroupBy(query.by)) throw createError({ statusCode: 400, statusMessage: "by: license, creator, collection or category" })
   const db = getDb()
-  const root = path.resolve(process.env.ATELIER_LIBRARY_PATH ?? "")
   const { where, params } = buildFilter({ ...query, category: undefined })
   const rows = groups(db, query.by, query)
   return {
@@ -19,8 +17,8 @@ export default defineEventHandler((event) => {
     groups: rows.map((g) => ({
       value: g.value, count: g.count, universe: g.universe,
       label: query.by === "collection" ? collectionLabel(g.value, { license: String(query.license ?? ""), creator: String(query.creator ?? "") }) : g.value,
-      cover: g.image ? `/api/file?path=${encodeURIComponent(path.relative(root, path.join(g.path, g.image)))}` : null,
-      drawing: g.render ? `/api/preview/${g.render}` : null,
+      cover: thumbUrl(g.cover),
+      drawing: drawingUrl(g.render),
     })),
   }
 })

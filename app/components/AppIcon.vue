@@ -17,6 +17,7 @@ const PATHS = {
   rows: "M3 5h14M3 10h14M3 15h14",
   close: "M5 5l10 10M15 5 5 15",
   menu: "M3 5.500h14M3 10h14M3 14.500h14",
+  add: "M10 13V3.500M6 7.500l4-4 4 4M3.500 13v3.500h13V13",
   back: "M12 4.500 6.500 10l5.500 5.500",
 } as const
 defineProps<{ name: keyof typeof PATHS; filled?: boolean; size?: number }>()

@@ -31,8 +31,8 @@ export default defineEventHandler((event) => {
         ]
       } catch { /* ignore */ }
     }
-    const { bbox_json, preview, ...rest } = f
-    return { ...rest, dims, bbox: bbox_json ? JSON.parse(bbox_json as string).bbox : null, preview_url: preview ? `/api/preview/${preview}` : null }
+    const { bbox_json, preview, thumb, ...rest } = f
+    return { ...rest, dims, bbox: bbox_json ? JSON.parse(bbox_json as string).bbox : null, preview_url: preview ? `/api/preview/${preview}` : null, thumb_url: thumbUrl(thumb as string | null), large_url: thumbUrl(thumb as string | null, true) }
   })
 
   const prints = db
