@@ -113,3 +113,37 @@ test("a corrections folder next to the library works too", async () => {
   assert.ok(at("figures/Marvel/Wicked/Uncategorized/Thor Bust"))
   assert.ok(existsSync(path.join(base, ".corrections/z.result.json")))
 })
+
+test("a character folder of a pack swallows nobody, and copies can be brought back", async () => {
+  // “Batman”, a heap: six figures, some of them also filed on their own.
+  for (let i = 0; i < 6; i++) put(`figures/DC Comics/Unknown Creator/02 - DC/Batman/b${i}.stl`, body(100 + i, 2_100_000 + i), waiting)
+  put("figures/DC Comics/Unknown Creator/02 - DC/Catwoman/c.stl", body(101, 2_100_001), waiting)
+  put("figures/DC Comics/Gambody/Uncategorized/Batman/c.stl", body(102, 2_100_002))
+  // A true copy, known by its creator only on one side.
+  for (let i = 0; i < 3; i++) { put(`figures/DC Comics/Unknown Creator/02 - DC/Flash/f${i}.stl`, body(110 + i, 80_000 + i), waiting); put(`figures/DC Comics/Gambody/Uncategorized/Flash Bust/f${i}.stl`, body(110 + i, 80_000 + i)) }
+  put("figures/DC Comics/Unknown Creator/02 - DC/Flash/pic.stl", body(110, 80_000), waiting)
+  await scanLibrary()
+  const state = () => getDb().prepare("SELECT path, name, creator, license, held, mesh_count FROM models WHERE missing_since IS NULL ORDER BY path").all()
+  const before = state()
+  const [{ copies }] = await correct([{ op: "duplicates" }])
+  assert.deepEqual(copies.map((c: any) => path.basename(c.copy)), ["Flash"])
+  const [r] = await correct([{ op: "restore", path: String(n) }])
+  assert.deepEqual([r.restored, r.errors], [1, []])
+  assert.deepEqual(state(), before)
+})
+
+test("bringing back also gives the fuller one its former name", async () => {
+  put("figures/Naruto/Azerama/Uncategorized/Ino/i0.stl", body(120, 2_200_000))
+  for (let i = 0; i < 1; i++) put(`figures/Naruto/Unknown Creator/Anime Girls/Girl/i${i}.stl`, body(120 + i, 2_200_000 + i), waiting)
+  put("figures/Naruto/Unknown Creator/Anime Girls/Girl/copy.stl", body(120, 2_200_000), waiting)
+  for (let i = 0; i < 4; i++) { put(`figures/Naruto/Azerama/Uncategorized/Temari/t${i}.stl`, body(130 + i, 90_000 + i)); put(`figures/Naruto/Unknown Creator/Anime Girls/Fan/t${i}.stl`, body(130 + i, 90_000 + i), waiting) }
+  put("figures/Naruto/Unknown Creator/Anime Girls/Fan/base.stl", body(135, 90_009), waiting)
+  await scanLibrary()
+  const state = () => getDb().prepare("SELECT path, name, creator, license, held FROM models WHERE missing_since IS NULL ORDER BY path").all()
+  const before = state()
+  const [{ copies }] = await correct([{ op: "duplicates" }])
+  assert.ok(copies.some((c: any) => c.note && path.basename(c.copy) === "Temari"))
+  const [r] = await correct([{ op: "restore", path: String(n) }])
+  assert.deepEqual(r.errors, [])
+  assert.deepEqual(state(), before)
+})

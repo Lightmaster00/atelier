@@ -24,6 +24,7 @@ import { organizeModel, scanning } from "./organize"
  *   { "op": "split", "path", "items"?: { "<sub-folder>": { "name"?, "license"? } | false } }
  *   { "op": "merge", "paths", "name", "creator"?, "license"? }
  *   { "op": "duplicates" }
+ *   { "op": "restore", "path": "<name>" }  brings back the copies set aside by <name>.json
  */
 interface Values { name?: string; creator?: string; license?: string; collection?: string }
 export interface Correction extends Values { op: string; path?: string; paths?: string[]; items?: Record<string, Values | false> }
@@ -31,6 +32,7 @@ interface Row { id: number; path: string; name: string; category: string; licens
 
 const COLUMNS = "id, path, name, category, license, creator, collection, held, mesh_count, total_size"
 const rootDir = () => path.resolve(config.libraryPath)
+const inLibrary = (p: string) => p.startsWith(rootDir() + path.sep)
 const sleep = () => new Promise<void>((r) => setImmediate(r))
 const key = (p: string) => p.normalize("NFC").toLowerCase()
 
@@ -137,7 +139,8 @@ export interface Copy { copy: string; of: string; meshes: number; size: number; 
 /**
  * A model whose every mesh is, byte for byte, in another one is a copy. The
  * fuller one stays, and takes over the creator when only the copy knew it. A
- * figure that is also part of a bundle is no copy.
+ * figure that is also part of a bundle is no copy, even when the bundle bears
+ * the name of its character.
  */
 export async function setCopiesAside(db: Database.Database): Promise<Copy[]> {
   const rows = new Map((db.prepare(`SELECT ${COLUMNS} FROM models WHERE missing_since IS NULL AND mesh_count > 0`).all() as Row[]).map((m) => [m.id, m]))
@@ -166,8 +169,12 @@ export async function setCopiesAside(db: Database.Database): Promise<Copy[]> {
       const b = rows.get(id)!, theirs = files.get(id)!
       const known = [knownCreator(a.creator), knownCreator(b.creator)]
       if (known[0] && known[1] && normalize(known[0]) !== normalize(known[1])) continue
-      const named = [bare(a.name, a), bare(a.collection, a)].filter((s) => s.length >= 3), other = [bare(b.name, b), bare(b.collection, b)].filter((s) => s.length >= 3)
-      if (mine.length < theirs.length * 0.5 && !named.some((s) => other.includes(s))) continue
+      // Mostly the same content, or a piece that says which model it comes from.
+      // Anything else is a figure that is also in a bundle: both stay.
+      const whole = bare(b.name, b)
+      const piece = whole.length >= 3 && [bare(a.name, a), bare(a.collection, a)].includes(whole)
+      const enough = !piece ? 0.8 : known[0] && !known[1] ? 0.6 : 0
+      if (mine.length < theirs.length * enough) continue
       const same = (() => {
         try {
           const theirContent = new Map<string, string[]>()
@@ -181,7 +188,10 @@ export async function setCopiesAside(db: Database.Database): Promise<Copy[]> {
       if (!same) continue
       const entry: Copy = { copy: a.path, of: b.path, meshes: mine.length, size: a.total_size }
       try {
-        if (rank(a) > rank(b) && known[0] && !known[1]) entry.note = await set(db, b, { name: a.name, creator: known[0], license: a.license ?? undefined, collection: a.collection ?? undefined })
+        if (rank(a) > rank(b) && known[0] && !known[1]) {
+          entry.note = await set(db, b, { name: a.name, creator: known[0], license: a.license ?? undefined, collection: a.collection ?? undefined })
+          b.creator = known[0]
+        }
         entry.to = setAside(db, a)
         gone.add(a.id)
       } catch (err) { entry.note = (err as Error).message }
@@ -193,6 +203,39 @@ export async function setCopiesAside(db: Database.Database): Promise<Copy[]> {
     }
   }
   return out
+}
+
+/** Brings back the copies of a report, last one first, and gives the ones that stayed their former name. */
+function restore(db: Database.Database, copies: Copy[]): { restored: number; errors: string[] } {
+  const errors: string[] = []
+  let restored = 0
+  for (const c of [...copies].reverse()) {
+    if (!c.to) continue
+    try {
+      if (!existsSync(c.to)) throw new Error("no longer there")
+      let back = c.copy
+      for (let n = 2; existsSync(back); n++) back = `${c.copy} (${n})`
+      moveFolder(c.to, back)
+      db.prepare("UPDATE models SET path = ?, missing_since = NULL, organized_at = NULL WHERE path = ?").run(back, c.to)
+      if (inLibrary(back)) scanOne(back)
+      restored++
+      const mv = db.prepare("SELECT id, model_id, from_path, to_path FROM identify_moves WHERE to_path = ? AND by = 'user' AND undone_at IS NULL ORDER BY id DESC").get(c.note ?? "") as { id: number; model_id: number; from_path: string; to_path: string } | undefined
+      if (!mv) continue
+      const now = db.prepare("SELECT path FROM models WHERE id = ?").get(mv.model_id) as { path: string }
+      if (now.path !== mv.to_path) { // the organizer went by
+        moveFolder(now.path, mv.to_path)
+        db.prepare("UPDATE models SET path = ? WHERE id = ?").run(mv.to_path, mv.model_id)
+      }
+      undoMove(mv.id)
+      db.prepare("DELETE FROM identify_jobs WHERE model_id = ?").run(mv.model_id)
+      if (inLibrary(mv.from_path)) scanOne(mv.from_path)
+      else {
+        const [, license, creator, collection] = path.relative(path.resolve(config.identifyPath), mv.from_path).split(path.sep)
+        db.prepare("UPDATE models SET license = ?, creator = ?, collection = ? WHERE id = ?").run(license ?? null, knownCreator(creator) ?? UNKNOWN_CREATOR, collection ?? null, mv.model_id)
+      }
+    } catch (err) { errors.push(`${c.copy}: ${(err as Error).message}`) }
+  }
+  return { restored, errors }
 }
 
 /** Undoes the identifications that took a sorting folder (“Uncategorized”) for a creator. */
@@ -240,6 +283,10 @@ async function run(): Promise<number> {
       const r: Record<string, unknown> = { op: c.op, path: c.path }
       try {
         if (c.op === "duplicates") r.copies = await setCopiesAside(db)
+        else if (c.op === "restore") {
+          const past = JSON.parse(readFileSync(path.join(path.dirname(full), `${path.basename(c.path ?? "")}.result.json`), "utf8")).results as Array<{ op: string; copies?: Copy[] }>
+          Object.assign(r, restore(db, past.flatMap((x) => x.copies ?? [])))
+        }
         else if (c.op === "merge") r.to = merge(db, (c.paths ?? []).map((p) => locate(db, p)), { ...c, name: c.name ?? "" })
         else {
           const m = locate(db, c.path ?? "")
