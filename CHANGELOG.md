@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.7.1 — December 24, 2026
+
+- A restart no longer reads the whole library again (twenty minutes with 190,000 files): added files, thumbnails and the organizer start at once, and the full pass keeps its daily rhythm.
+- Files added while a full pass is running no longer wait for its end.
+
 ## 0.7.0 — December 24, 2026
 
 - **Much faster pages.** Every picture used to be the original photo, read from the hard disk each time. Atelier now makes small copies (kept in appdata) and the browser keeps them. The robot runs at low priority, and stops reading meshes in the background while someone is browsing.

@@ -29,7 +29,7 @@ export default defineEventHandler((event) => {
      WHERE m.${shown.replace(" AND ", " AND m.")} ${nsfw} AND m.added_at > (SELECT datetime(MIN(added_at), '+1 day') FROM models)
      ORDER BY m.added_at DESC, m.id DESC LIMIT 14`,
   ).all() as Array<{ id: number }>
-  const total = count("SELECT COUNT(*) AS n FROM model_files WHERE is_image = 0")
+  const total = count("SELECT EXISTS (SELECT 1 FROM model_files WHERE is_image = 0) AS n")
   return {
     counts,
     recent: recent.map((m) => ({ ...m, ...withPicture(m.id) })),

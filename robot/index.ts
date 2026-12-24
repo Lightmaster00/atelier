@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { assertConfig, config } from "./config"
 import { scanLibrary } from "./inventory"
 import { computeGeometry, prunePreviews } from "./previews"
@@ -48,7 +49,13 @@ async function main() {
   // Initial full pass with retry: on Unraid the shares may mount after the
   // container starts; a failed scan must not kill the robot.
   const RETRY_MS = 5 * 60_000
-  for (;;) {
+  const DAY = 24 * 60 * 60 * 1000
+  // A restart does not read the whole library again: with 200,000 files it takes twenty minutes.
+  const last = getDb().prepare("SELECT (julianday('now') - julianday(value)) * 86400000 AS age FROM scan_state WHERE key = 'last_full_scan'").get() as { age: number | null } | undefined
+  const age = last?.age ?? DAY
+  const fresh = age >= 0 && age < DAY - RETRY_MS && existsSync(config.libraryPath)
+  if (fresh) finishOrganize()
+  while (!fresh) {
     try {
       finishOrganize()
       await runScan()
@@ -70,14 +77,15 @@ async function main() {
   void dropsLoop()
   void organizeLoop()
 
-  // Full pass every night.
-  const DAY = 24 * 60 * 60 * 1000
-  setInterval(() => {
+  // Then a full pass every day.
+  const pass = () => {
     runScan().catch((err) => console.error("[robot] scan failed:", err))
-  }, DAY)
+    setTimeout(pass, DAY)
+  }
+  setTimeout(pass, fresh ? DAY - age : DAY)
 
   void identifyLoop()
-  console.log("[robot] loop running, next full pass in 24 h")
+  console.log(`[robot] loop running, next full pass in ${Math.round((fresh ? DAY - age : DAY) / 3_600_000)} h`)
 
   // Dimensions, volumes, previews and pictures: in the background, in short slices, so a first
   // pass over terabytes of meshes never delays the library itself.
