@@ -15,7 +15,7 @@ import { destination, knownCreators, moveFolder } from "./identify"
 import { IMAGE_EXTS, listFiles, scanOne } from "./inventory"
 import { extractFromFolderName, readInfoNfo } from "./licenses"
 import { writeMeta, writeMetaLocked } from "./meta"
-import { organizeModel, scanning } from "./organize"
+import { organizeModel } from "./organize"
 import { handOver } from "./owner"
 import { readSheet } from "./sheet"
 import { classifyType } from "./types"
@@ -243,7 +243,6 @@ export async function processDrops(): Promise<number> {
   const db = getDb()
   let n = 0
   for (;;) {
-    if (scanning(db)) return n
     const d = db.prepare("SELECT id, name, source_path, options_json FROM drops WHERE status = 'waiting' ORDER BY id LIMIT 1").get() as Drop | undefined
     if (!d) return n
     db.prepare("UPDATE drops SET status = 'working' WHERE id = ?").run(d.id)
