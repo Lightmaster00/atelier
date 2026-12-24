@@ -15,7 +15,7 @@ import { readMeta, saveMeta } from "./meta"
 import { organizeModel, scanning } from "./organize"
 
 /**
- * Many corrections at once, from a file: `<library>/.corrections/<name>.json`,
+ * Many corrections at once, from a file: `.corrections/<name>.json`, in the library or next to it,
  * `{ "items": [ … ] }`. The result of each one is written in
  * `<name>.result.json`. Nothing is deleted: exact copies are set aside in
  * `_doublons`, next to the library.
@@ -223,11 +223,13 @@ export function applyCorrections(): Promise<number> {
 }
 
 async function run(): Promise<number> {
-  const db = getDb(), dir = path.join(rootDir(), ".corrections")
-  if (!existsSync(dir) || scanning(db)) return 0
+  const db = getDb()
+  // In the library, or next to it when the share does not let you write there.
+  const dirs = [rootDir(), path.dirname(rootDir())].map((d) => path.join(d, ".corrections")).filter((d) => existsSync(d))
+  if (!dirs.length || scanning(db)) return 0
   let total = 0
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json") && !f.endsWith(".result.json")).sort()) {
-    const full = path.join(dir, file), report = full.replace(/\.json$/, ".result.json")
+  for (const full of dirs.flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".json") && !f.endsWith(".result.json")).sort().map((f) => path.join(d, f)))) {
+    const file = path.basename(full), report = full.replace(/\.json$/, ".result.json")
     // Still being copied.
     if (existsSync(report) || Date.now() - statSync(full).mtimeMs < 3000) continue
     const results: unknown[] = []

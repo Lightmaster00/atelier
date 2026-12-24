@@ -104,3 +104,12 @@ test("“Uncategorized” is no creator: the false identifications go back to th
   const m = getDb().prepare("SELECT * FROM models WHERE id = ?").get(id) as any
   assert.deepEqual([m.held, m.path], [1, path.join(waiting, "figures/Original/Unknown Creator/Uncategorized/Atsu")])
 })
+
+test("a corrections folder next to the library works too", async () => {
+  put("figures/Marvel/Wicked/Uncategorized/Thor/t.stl", body(80)); await scanLibrary()
+  put(".corrections/z.json", JSON.stringify({ items: [{ op: "set", path: "figures/Marvel/Wicked/Uncategorized/Thor", name: "Thor Bust" }] }), base)
+  utimesSync(path.join(base, ".corrections/z.json"), new Date(0), new Date(0))
+  await applyCorrections()
+  assert.ok(at("figures/Marvel/Wicked/Uncategorized/Thor Bust"))
+  assert.ok(existsSync(path.join(base, ".corrections/z.result.json")))
+})
