@@ -78,7 +78,7 @@ The names of your models are sent to the sources you configured, and to no one e
 
 ### Corrections in bulk
 
-Put a file such as `.corrections/january.json` in the library folder. The robot applies it within seconds and writes `january.result.json`:
+Put a file such as `.corrections/january.json` in the library folder, or next to it. The robot applies it within seconds and writes `january.result.json`:
 
 ```json
 { "items": [
