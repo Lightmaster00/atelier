@@ -76,6 +76,21 @@ The robot writes a hidden `.meta3d.json` in each model folder and feeds the SQLi
 
 The names of your models are sent to the sources you configured, and to no one else. The robot adds one picture (`cover_web.*`) to models that have none. Models put in `a-identifier`, next to the library folder, are treated first: mount the folder that contains both (`/data/library`), not `parts` alone.
 
+### Corrections in bulk
+
+Put a file such as `.corrections/january.json` in the library folder. The robot applies it within seconds and writes `january.result.json`:
+
+```json
+{ "items": [
+  { "op": "set", "path": "figures/Original/Studio/Uncategorized/Pikachu", "license": "Pokémon" },
+  { "op": "split", "path": "figures/Original/Studio/Uncategorized/Pack" },
+  { "op": "merge", "paths": ["figures/A/B/C/STL", "figures/A/B/C/Presupported"], "name": "Real name" },
+  { "op": "duplicates" }
+] }
+```
+
+Exact copies go to `_doublons`, next to the library folder. Nothing is deleted.
+
 On first launch, the sign-in page offers to **create the administrator account** (guided setup). Members browse, print and record; the administrator manages printers, settings, materials and tidying. Per-device access tokens (`Settings` → API) let third-party tools and the future mobile app connect.
 
 > The npm scripts (`npm run dev`, `npm run robot`, `npm test`) exist for contributors modifying the code, not for daily use. The test suite covers mesh geometry (STL/OBJ/3MF), robot rules (types, variants, completeness) and Spoolman parsers.

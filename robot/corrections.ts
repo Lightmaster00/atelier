@@ -1,0 +1,265 @@
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import path from "node:path"
+import type Database from "better-sqlite3"
+import { getDb } from "../shared/db"
+import { dropName, saysNothing } from "../shared/guess"
+import { folderName, normalize } from "../shared/identify"
+import { knownCreator, UNKNOWN_CREATOR } from "../shared/library"
+import { cleanName, licenseIn } from "../shared/names"
+import { MESH_EXTS } from "./completeness"
+import { config } from "./config"
+import { applyIdentity, destination, moveFolder, pruneEmpty, undoMove } from "./identify"
+import { listFiles, scanOne } from "./inventory"
+import { readMeta, saveMeta } from "./meta"
+import { organizeModel, scanning } from "./organize"
+
+/**
+ * Many corrections at once, from a file: `<library>/.corrections/<name>.json`,
+ * `{ "items": [ … ] }`. The result of each one is written in
+ * `<name>.result.json`. Nothing is deleted: exact copies are set aside in
+ * `_doublons`, next to the library.
+ *
+ *   { "op": "set", "path", "name"?, "creator"?, "license"?, "collection"? }
+ *   { "op": "split", "path", "items"?: { "<sub-folder>": { "name"?, "license"? } | false } }
+ *   { "op": "merge", "paths", "name", "creator"?, "license"? }
+ *   { "op": "duplicates" }
+ */
+interface Values { name?: string; creator?: string; license?: string; collection?: string }
+export interface Correction extends Values { op: string; path?: string; paths?: string[]; items?: Record<string, Values | false> }
+interface Row { id: number; path: string; name: string; category: string; license: string | null; creator: string | null; collection: string | null; held: number; mesh_count: number; total_size: number }
+
+const COLUMNS = "id, path, name, category, license, creator, collection, held, mesh_count, total_size"
+const rootDir = () => path.resolve(config.libraryPath)
+const sleep = () => new Promise<void>((r) => setImmediate(r))
+const key = (p: string) => p.normalize("NFC").toLowerCase()
+
+function locate(db: Database.Database, rel: string): Row {
+  const dirs = [rootDir(), ...(config.identifyPath ? [path.resolve(config.identifyPath)] : [])]
+  for (const dir of dirs) {
+    const exact = db.prepare(`SELECT ${COLUMNS} FROM models WHERE path = ? AND missing_since IS NULL`).get(path.join(dir, rel)) as Row | undefined
+    if (exact) return exact
+  }
+  // Accents are not always written the same way from one computer to another.
+  const wanted = new Set(dirs.map((d) => key(path.join(d, rel))))
+  const row = (db.prepare(`SELECT ${COLUMNS} FROM models WHERE missing_since IS NULL`).all() as Row[]).find((m) => wanted.has(key(m.path)))
+  if (!row) throw new Error("model not found")
+  return row
+}
+
+async function set(db: Database.Database, m: Row, v: Values): Promise<string> {
+  const license = v.license ?? m.license ?? ""
+  const creator = v.creator ?? knownCreator(m.creator) ?? ""
+  const name = v.name ?? cleanName(m.name, { license, creator, collection: m.collection })
+  const r = await applyIdentity(m.id, { name, creator, license, collection: v.collection ?? m.collection ?? "Uncategorized" }, null, "user")
+  return r.target
+}
+
+/** Every sub-folder with meshes becomes a model of the same creator. */
+function split(db: Database.Database, m: Row, items: Record<string, Values | false> = {}): string[] {
+  const licenses = (db.prepare("SELECT license FROM models WHERE license > '' AND missing_since IS NULL GROUP BY license ORDER BY COUNT(*) DESC").all() as Array<{ license: string }>).map((r) => r.license)
+  const creator = knownCreator(m.creator) ?? ""
+  const own = m.license && m.license !== "Original" ? m.license : ""
+  const made: string[] = []
+  for (const e of readdirSync(m.path, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith("."))) {
+    const v = items[e.name] ?? items[e.name.normalize("NFC")] ?? {}
+    const from = path.join(m.path, e.name)
+    if (v === false || !listFiles(from).some((f) => MESH_EXTS.has(f.ext))) continue
+    const raw = dropName(e.name.replace(/^\d{4}\s*-\s*/, ""))
+    const license = v.license ?? (own || licenseIn(raw, licenses) || "Original")
+    const name = v.name ?? cleanName(raw, { license, creator })
+    if (!v.name && (saysNothing(name) || /^(bust|decals?|standard.*|print|sfw|nsfw|fdm|resin|extras?|bases?)$/i.test(name))) continue
+    const target = destination({ category: m.category, path: from }, { name: folderName(name), creator: creator || "Unknown Creator", license, collection: "Uncategorized" })
+    moveFolder(from, target)
+    const meta = readMeta(target) ?? { version: 1 as const, locks: {} }
+    saveMeta(target, { ...meta, license, creator: creator || UNKNOWN_CREATOR, web: { name, creator: creator || undefined, license, collection: "Uncategorized", original_name: e.name, by: "user", at: new Date().toISOString().slice(0, 10) } })
+    const id = scanOne(target)
+    try { organizeModel(id, true) } catch { /* the names of its files wait for the next round */ }
+    made.push(path.relative(rootDir(), target))
+  }
+  if (made.length) {
+    if (listFiles(m.path).some((f) => MESH_EXTS.has(f.ext))) scanOne(m.path)
+    else setAside(db, m)
+  }
+  return made
+}
+
+/** Several folders that are the parts of one model. */
+function merge(db: Database.Database, rows: Row[], v: Values & { name: string }): string {
+  const first = rows[0]!
+  const creator = v.creator ?? knownCreator(first.creator) ?? "", license = v.license ?? first.license ?? ""
+  const target = destination({ category: first.category, path: first.path }, { name: folderName(v.name), creator: creator || "Unknown Creator", license, collection: v.collection ?? "Uncategorized" })
+  mkdirSync(target, { recursive: true })
+  for (const m of rows) moveFolder(m.path, path.join(target, path.basename(m.path)))
+  saveMeta(target, { version: 1, locks: {}, license, creator: creator || UNKNOWN_CREATOR, web: { name: v.name, creator: creator || undefined, license, collection: v.collection ?? "Uncategorized", by: "user", at: new Date().toISOString().slice(0, 10) } })
+  db.transaction(() => {
+    db.prepare("UPDATE models SET path = ?, updated_at = datetime('now') WHERE id = ?").run(target, first.id)
+    for (const m of rows.slice(1)) db.prepare("UPDATE models SET missing_since = datetime('now') WHERE id = ?").run(m.id)
+  })()
+  scanOne(target)
+  for (const m of rows) pruneEmpty(path.dirname(m.path), rootDir())
+  return target
+}
+
+/** Out of the library, never deleted. */
+function setAside(db: Database.Database, m: Row): string {
+  const base = m.held && config.identifyPath ? path.resolve(config.identifyPath) : rootDir()
+  const wanted = path.join(path.dirname(rootDir()), "_doublons", path.relative(base, m.path))
+  let to = wanted
+  for (let n = 2; existsSync(to); n++) to = `${wanted} (${n})`
+  moveFolder(m.path, to)
+  db.prepare("UPDATE models SET path = ?, missing_since = datetime('now') WHERE id = ?").run(to, m.id)
+  pruneEmpty(path.dirname(m.path), base)
+  return to
+}
+
+// ---------------------------------------------------------------- exact copies
+
+/** Size, then the content: whole for small files, five samples for big ones. */
+function content(file: string): string {
+  const size = statSync(file).size, fd = openSync(file, "r"), hash = createHash("sha1").update(String(size))
+  try {
+    const chunk = 256 * 1024, buffer = Buffer.allocUnsafe(Math.min(size, chunk * 6))
+    if (size <= chunk * 6) hash.update(buffer.subarray(0, readSync(fd, buffer, 0, size, 0)))
+    else for (let i = 0; i < 5; i++) hash.update(buffer.subarray(0, readSync(fd, buffer, 0, chunk, Math.floor(((size - chunk) * i) / 4))))
+  } finally { closeSync(fd) }
+  return hash.digest("hex")
+}
+
+const bare = (s: string | null, m: Row) => {
+  if (!knownCreator(s)) return "" // “Uncategorized” names nothing
+  let t = ` ${normalize((s ?? "").replace(/\s*\(\d+\)$/, ""))} `
+  for (const extra of [m.creator, m.license]) if (extra) t = t.replace(` ${normalize(extra)} `, " ")
+  return t.replaceAll(" ", "")
+}
+
+export interface Copy { copy: string; of: string; meshes: number; size: number; to?: string; note?: string }
+/**
+ * A model whose every mesh is, byte for byte, in another one is a copy. The
+ * fuller one stays, and takes over the creator when only the copy knew it. A
+ * figure that is also part of a bundle is no copy.
+ */
+export async function setCopiesAside(db: Database.Database): Promise<Copy[]> {
+  const rows = new Map((db.prepare(`SELECT ${COLUMNS} FROM models WHERE missing_since IS NULL AND mesh_count > 0`).all() as Row[]).map((m) => [m.id, m]))
+  const files = new Map<number, Array<{ rel: string; k: string }>>()
+  const holders = new Map<string, Set<number>>()
+  for (const f of db.prepare("SELECT model_id, rel_path, ext, size FROM model_files WHERE is_image = 0 AND size > 0").iterate() as Iterable<{ model_id: number; rel_path: string; ext: string; size: number }>) {
+    if (!rows.has(f.model_id) || !MESH_EXTS.has(f.ext)) continue
+    const k = `${f.ext}${f.size}`
+    files.get(f.model_id)?.push({ rel: f.rel_path, k }) ?? files.set(f.model_id, [{ rel: f.rel_path, k }])
+    holders.get(k)?.add(f.model_id) ?? holders.set(k, new Set([f.model_id]))
+  }
+  const gone = new Set<number>(), out: Copy[] = []
+  const rank = (m: Row) => (m.held ? 0 : 4) + (knownCreator(m.creator) ? 2 : 0) + (/\(\d+\)$/.test(m.path) ? 0 : 1)
+  const order = [...rows.values()].sort((a, b) => files.get(a.id)!.length - files.get(b.id)!.length || rank(a) - rank(b))
+
+  for (const a of order) {
+    const mine = files.get(a.id) ?? []
+    if (gone.has(a.id) || !mine.length || (mine.length < 3 && a.total_size < 2_000_000)) continue
+    let others: number[] | null = null
+    for (const f of [...mine].sort((x, y) => holders.get(x.k)!.size - holders.get(y.k)!.size)) {
+      const h = holders.get(f.k)!
+      others = others ? others.filter((id) => h.has(id)) : [...h].filter((id) => id !== a.id && !gone.has(id))
+      if (!others.length) break
+    }
+    for (const id of others ?? []) {
+      const b = rows.get(id)!, theirs = files.get(id)!
+      const known = [knownCreator(a.creator), knownCreator(b.creator)]
+      if (known[0] && known[1] && normalize(known[0]) !== normalize(known[1])) continue
+      const named = [bare(a.name, a), bare(a.collection, a)].filter((s) => s.length >= 3), other = [bare(b.name, b), bare(b.collection, b)].filter((s) => s.length >= 3)
+      if (mine.length < theirs.length * 0.5 && !named.some((s) => other.includes(s))) continue
+      const same = (() => {
+        try {
+          const theirContent = new Map<string, string[]>()
+          return mine.every((f) => {
+            if (!theirContent.has(f.k)) theirContent.set(f.k, theirs.filter((g) => g.k === f.k).slice(0, 12).map((g) => content(path.join(b.path, g.rel))))
+            return theirContent.get(f.k)!.includes(content(path.join(a.path, f.rel)))
+          })
+        } catch { return false }
+      })()
+      await sleep()
+      if (!same) continue
+      const entry: Copy = { copy: a.path, of: b.path, meshes: mine.length, size: a.total_size }
+      try {
+        if (rank(a) > rank(b) && known[0] && !known[1]) entry.note = await set(db, b, { name: a.name, creator: known[0], license: a.license ?? undefined, collection: a.collection ?? undefined })
+        entry.to = setAside(db, a)
+        gone.add(a.id)
+      } catch (err) { entry.note = (err as Error).message }
+      // The one that stays may have moved.
+      b.path = (db.prepare("SELECT path FROM models WHERE id = ?").get(b.id) as { path: string }).path
+      b.held = 0
+      out.push(entry)
+      break
+    }
+  }
+  return out
+}
+
+/** Undoes the identifications that took a sorting folder (“Uncategorized”) for a creator. */
+export function undoFalseCreators(db: Database.Database): number {
+  const rows = db.prepare(`SELECT v.id, v.model_id FROM identify_moves v JOIN models m ON m.id = v.model_id
+    WHERE v.undone_at IS NULL AND v.by = 'robot' AND m.missing_since IS NULL AND LOWER(m.creator) = 'uncategorized' ORDER BY v.id DESC`).all() as Array<{ id: number; model_id: number }>
+  let n = 0
+  for (const r of rows) {
+    try {
+      undoMove(r.id)
+      // The robot was wrong, nobody said no: it may look again.
+      db.prepare("DELETE FROM identify_jobs WHERE model_id = ?").run(r.model_id)
+      db.prepare("UPDATE models SET creator = ? WHERE id = ?").run(UNKNOWN_CREATOR, r.model_id)
+      n++
+    } catch (err) { console.warn(`[robot] ${r.model_id}: ${(err as Error).message}`) }
+  }
+  for (const m of db.prepare("SELECT id, path FROM models WHERE missing_since IS NULL AND held = 0 AND LOWER(creator) = 'uncategorized'").all() as Array<{ id: number; path: string }>) {
+    try { scanOne(m.path) } catch (err) { console.warn(`[robot] ${m.path}: ${(err as Error).message}`) }
+  }
+  return n
+}
+
+let running: Promise<number> | null = null
+export const correcting = () => running !== null
+export function applyCorrections(): Promise<number> {
+  running ??= run().finally(() => { running = null })
+  return running
+}
+
+async function run(): Promise<number> {
+  const db = getDb(), dir = path.join(rootDir(), ".corrections")
+  if (!existsSync(dir) || scanning(db)) return 0
+  let total = 0
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json") && !f.endsWith(".result.json")).sort()) {
+    const full = path.join(dir, file), report = full.replace(/\.json$/, ".result.json")
+    // Still being copied.
+    if (existsSync(report) || Date.now() - statSync(full).mtimeMs < 3000) continue
+    const results: unknown[] = []
+    const save = (finished: boolean) => { writeFileSync(`${report}.tmp`, JSON.stringify({ finished, results }, null, 1)); renameSync(`${report}.tmp`, report) }
+    let items: Correction[]
+    try { items = JSON.parse(readFileSync(full, "utf8")).items } catch (err) { results.push({ error: (err as Error).message }); save(true); continue }
+    for (const c of Array.isArray(items) ? items : []) {
+      const r: Record<string, unknown> = { op: c.op, path: c.path }
+      try {
+        if (c.op === "duplicates") r.copies = await setCopiesAside(db)
+        else if (c.op === "merge") r.to = merge(db, (c.paths ?? []).map((p) => locate(db, p)), { ...c, name: c.name ?? "" })
+        else {
+          const m = locate(db, c.path ?? "")
+          if (c.op === "set") r.to = await set(db, m, c)
+          else if (c.op === "split") r.made = split(db, m, c.items)
+          else throw new Error("unknown operation")
+        }
+        total++
+      } catch (err) { r.error = (err as Error).message }
+      results.push(r)
+      if (results.length % 50 === 0) save(false)
+      await sleep()
+    }
+    save(true)
+    console.log(`[robot] corrections ${file}: ${results.length} item(s), ${results.filter((r) => (r as { error?: string }).error).length} refused`)
+  }
+  return total
+}
+
+export async function correctionsLoop() {
+  for (;;) {
+    try { await applyCorrections() } catch (err) { console.error("[robot] corrections:", (err as Error).message) }
+    await new Promise((r) => setTimeout(r, 10_000))
+  }
+}

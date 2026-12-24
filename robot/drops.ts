@@ -8,7 +8,7 @@ import { getDb } from "../shared/db"
 import { creatorOf, dropName, licenseFromText, saysNothing, withoutLicense } from "../shared/guess"
 import { folderName } from "../shared/identify"
 import { UNKNOWN_CREATOR } from "../shared/library"
-import { cleanName } from "../shared/names"
+import { cleanName, licenseIn } from "../shared/names"
 import { MESH_EXTS } from "./completeness"
 import { config } from "./config"
 import { destination, knownCreators, moveFolder } from "./identify"
@@ -139,7 +139,7 @@ function integrate(db: Database.Database, dir: string, rawNames: string[], optio
   const licenses = (db.prepare("SELECT license FROM models WHERE license > '' AND missing_since IS NULL GROUP BY license ORDER BY COUNT(*) DESC").all() as Array<{ license: string }>).map((r) => r.license)
   const characters = db.prepare("SELECT DISTINCT character_name AS name, license FROM models WHERE character_name > '' AND license > '' AND missing_since IS NULL").all() as Array<{ name: string; license: string }>
   const text = [raw, ...rawNames.map(dropName), path.basename(biggest.rel, biggest.ext)].join(" / ")
-  const license = options.license || sheet?.license || nfo?.series || extractFromFolderName(raw).license || licenseFromText(text, licenses, characters) || ""
+  const license = options.license || sheet?.license || nfo?.series || extractFromFolderName(raw).license || licenseIn(text, licenses) || licenseFromText(text, licenses, characters) || ""
   const local = { name: raw, creator: null, license: license || null, collection: null, files: meshes.slice(0, 200).map((f) => f.rel) }
   const known = knownCreators(db)
   const written = [raw, ...rawNames.map((n) => n.replace(ARCHIVE, "").replaceAll("_", " "))]

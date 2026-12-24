@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.8.0 — December 24, 2026
+
+- **Corrections in bulk.** A JSON file dropped in `.corrections`, inside the library, can rename and refile models, split a pack into models, gather the parts of one model, and find exact copies. The result of each item is written next to it.
+- **Exact copies** are compared byte for byte (samples for big files) and set aside in `_doublons`, next to the library. Nothing is deleted. A figure that is also part of a bundle is not a copy.
+- The robot no longer takes a sorting folder (“Uncategorized”, “Unknown”…) for a creator. Identifications made that way are undone at the first start.
+- Folders that only hold pictures (“Renders”) are no longer listed as models.
+- Cleaner names: “from <creator>”, repeated licenses, shop suffixes, multipart mentions. More spellings of licenses are recognised.
+
 ## 0.7.2 — December 24, 2026
 
 - A collection that only repeats its creator or its license (“Collection 3DMomoji”) no longer gets a folder. The organizer checks every model again when its rules change.

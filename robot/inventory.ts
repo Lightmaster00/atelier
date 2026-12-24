@@ -4,7 +4,7 @@ import path from "node:path"
 import { createHash } from "node:crypto"
 import { getDb } from "../shared/db"
 import { PARSEABLE_MESH_EXTS } from "../shared/geometry"
-import { indexModel, refreshCover, setTags, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
+import { indexModel, knownCreator, refreshCover, setTags, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
 import { config } from "./config"
 import { isUp } from "../shared/assembly"
 import type Database from "better-sqlite3"
@@ -69,6 +69,8 @@ export function meshSignature(files: Array<{ ext: string; size: number }>): stri
   return createHash("sha1").update(sizes.join(",")).digest("hex")
 }
 
+export const PICTURES = /^[\W\d_]*(renders?|images?|photos?|pictures?|media)\b|\brenders$/i
+
 /** Keeps the API responsive while a scan runs in its process. */
 const breathe = () => new Promise<void>((resolve) => setImmediate(resolve))
 
@@ -123,19 +125,19 @@ function indexer(db: Database.Database, layout: LayoutField[], spellings: Map<st
     const folderLicense = folder.license === UNKNOWN_LICENSE ? "" : folder.license
     const category = sheet?.category ?? folder.category
     // A sheet that does not know the creator says nothing against the folder.
-    const creator = sheet?.creator && !/^(unknown creator|inconnu)$/i.test(sheet.creator) ? sheet.creator : folder.creator
+    const creator = knownCreator(sheet?.creator) ?? knownCreator(folder.creator)
     // Merged with the source of truth: a locked correction always wins.
     const meta = writeMeta(modelDir, {
       license: sheet?.license ?? nfo?.series ?? (folderLicense || fromName.license),
       character: sheet?.character ?? nfo?.character ?? fromName.character,
-      creator: !creator || creator === "Unknown Creator" ? UNKNOWN_CREATOR : creator,
+      creator: creator ?? UNKNOWN_CREATOR,
       type: sheet?.type ?? classifyType(category, folder.model),
       tags: sheet?.tags?.length ? sheet.tags : undefined,
     })
     // Found on the internet: wins over the sheet and the folder, never over a locked value.
     const web = meta.web
     if (web) {
-      if (!meta.locks.creator && web.creator) meta.creator = web.creator
+      if (!meta.locks.creator && knownCreator(web.creator)) meta.creator = web.creator
       if (!meta.locks.license && web.license) meta.license = web.license
       if (!meta.locks.tags && web.tags?.length) meta.tags = cleanTags([...(meta.tags ?? []), ...web.tags])
     }
@@ -253,6 +255,8 @@ async function scan(): Promise<ScanStats> {
     const isDepthModel =
       segments.length === layout.length &&
       !folders.some((e) => existsSync(path.join(dir, e.name, SHEET_FILE)))
+    // “Renders”, “Images”: the pictures that came with a pack, not a model.
+    if ((isSheetModel || isDepthModel) && PICTURES.test(segments.at(-1)!) && !listFiles(dir).some((f) => MESH_EXTS.has(f.ext))) return
     if (isSheetModel || isDepthModel) {
       try {
         const found = index(dir, segments, folders, held)
