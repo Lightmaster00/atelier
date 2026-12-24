@@ -4,7 +4,7 @@ import path from "node:path"
 import { createHash } from "node:crypto"
 import { getDb } from "../shared/db"
 import { PARSEABLE_MESH_EXTS } from "../shared/geometry"
-import { indexModel, setTags, UNKNOWN_CREATOR } from "../shared/library"
+import { indexModel, refreshCover, setTags, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
 import { config } from "./config"
 import { isUp } from "../shared/assembly"
 import type Database from "better-sqlite3"
@@ -14,6 +14,7 @@ import { classifyType } from "./types"
 import { recognizeVariant, ROOT_VARIANT } from "./variants"
 import { detectCompleteness, countReferenceParts, MESH_EXTS } from "./completeness"
 import { configuredLayout, fieldsFromPath, UNKNOWN_LICENSE } from "./layout"
+import type { LayoutField } from "./layout"
 import { cleanTags, cleanUrl, readSheet, SHEET_FILE } from "./sheet"
 import { suggestLicense } from "./ai"
 import { cleanName, licenseSpellings } from "../shared/names"
@@ -40,13 +41,13 @@ interface FileRow {
   size: number
 }
 
-const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"])
+export const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"])
 const IGNORED = new Set([".meta3d.json", ".meta3d.json.tmp", SHEET_FILE, ".DS_Store", "Thumbs.db"])
 
-function listFiles(root: string, dir = root): FileRow[] {
+export function listFiles(root: string, dir = root): FileRow[] {
   const out: FileRow[] = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (IGNORED.has(entry.name) || entry.name.startsWith("._")) continue
+    if (IGNORED.has(entry.name) || entry.name.startsWith("._") || (entry.isDirectory() && entry.name.startsWith("."))) continue
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       out.push(...listFiles(root, full))
@@ -75,34 +76,23 @@ let running: Promise<ScanStats> | null = null
 
 /** One scan at a time per process: a second call joins the running one. */
 export function scanLibrary(): Promise<ScanStats> {
-  running ??= scan().finally(() => { running = null })
+  running ??= scan().finally(() => { running = null; getDb().prepare("DELETE FROM scan_state WHERE key = 'scanning'").run() })
   return running
 }
 
-async function scan(): Promise<ScanStats> {
-  const started = Date.now()
-  const db = getDb()
-  const { since } = db.prepare("SELECT datetime('now', '+1 second') AS since").get() as { since: string }
-  const layout = configuredLayout()
-  const observations = new Map<string, string>() // observed license → canonical form
-  const noLicense: Array<{ path: string; name: string }> = [] // candidates for AI suggestion
-  const seen = new Set<string>()
-  const unreadable: string[] = []
-  const metaFiles = new Set<string>()
-  const depths = new Map<number, number>()
-  let fileCount = 0
-
+/** Reads one model folder into the database. */
+function indexer(db: Database.Database, layout: LayoutField[], spellings: Map<string, string>) {
   const upsertModel = db.prepare(`
     INSERT INTO models (path, category, creator, collection, name, license, character_name, type, completeness,
-                        nsfw, description, source_url, total_size, mesh_count, signature, up_manual, held, added_at)
+                        nsfw, description, source_url, total_size, mesh_count, signature, up_manual, held, names_kept, added_at)
     VALUES (@path, @category, @creator, @collection, @name, @license, @character_name, @type, @completeness,
-            @nsfw, @description, @source_url, @total_size, @mesh_count, @signature, @up_manual, @held, datetime('now'))
+            @nsfw, @description, @source_url, @total_size, @mesh_count, @signature, @up_manual, @held, @names_kept, datetime('now'))
     ON CONFLICT(path) DO UPDATE SET
       category = excluded.category, creator = excluded.creator, collection = excluded.collection, name = excluded.name,
       license = excluded.license, character_name = excluded.character_name, type = excluded.type,
       completeness = excluded.completeness, nsfw = excluded.nsfw, description = excluded.description,
       source_url = excluded.source_url, total_size = excluded.total_size, mesh_count = excluded.mesh_count,
-      up_manual = excluded.up_manual, held = excluded.held,
+      up_manual = excluded.up_manual, held = excluded.held, names_kept = excluded.names_kept,
       render = CASE WHEN signature IS excluded.signature AND up_manual IS excluded.up_manual THEN render ELSE NULL END,
       signature = excluded.signature, missing_since = NULL, updated_at = datetime('now')
   `)
@@ -110,53 +100,14 @@ async function scan(): Promise<ScanStats> {
   const listVariants = db.prepare("SELECT id, name FROM variants WHERE model_id = ?")
   const insertVariant = db.prepare("INSERT INTO variants (model_id, name, kind) VALUES (?, ?, ?)")
   const deleteVariant = db.prepare("DELETE FROM variants WHERE id = ?")
-  const previousFiles = db.prepare("SELECT rel_path, size, bbox_json, volume_mm3, geometry_done, preview FROM model_files WHERE model_id = ?")
+  const previousFiles = db.prepare("SELECT rel_path, size, bbox_json, volume_mm3, geometry_done, preview, thumb FROM model_files WHERE model_id = ?")
   const deleteFiles = db.prepare("DELETE FROM model_files WHERE model_id = ?")
   const insertFile = db.prepare(
-    `INSERT INTO model_files (model_id, variant_id, rel_path, ext, size, is_image, bbox_json, volume_mm3, geometry_done, preview)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO model_files (model_id, variant_id, rel_path, ext, size, is_image, bbox_json, volume_mm3, geometry_done, preview, thumb)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
 
-  const spellings = readSpellings(db)
-
-  function read(dir: string): Dirent[] | null {
-    try {
-      return readdirSync(dir, { withFileTypes: true })
-    } catch (err) {
-      console.warn(`[robot] ${dir} unreadable:`, (err as Error).message)
-      unreadable.push(dir + path.sep)
-      return null
-    }
-  }
-
-  let held = 0 // 1 while reading the folder of models to identify
-
-  async function walk(dir: string, segments: string[]) {
-    const entries = read(dir)
-    if (!entries) return
-    if (entries.some((e) => e.name === ".meta3d.json")) metaFiles.add(dir)
-
-    const isSheetModel = segments.length > 0 && entries.some((e) => e.isFile() && e.name === SHEET_FILE)
-    const folders = entries.filter((e) => e.isDirectory() && !e.name.startsWith("."))
-    // At the configured depth, a folder is a model — unless it groups folders that have their own sheet.
-    const isDepthModel =
-      segments.length === layout.length &&
-      !folders.some((e) => existsSync(path.join(dir, e.name, SHEET_FILE)))
-    if (isSheetModel || isDepthModel) {
-      try {
-        scanModel(dir, segments, folders)
-      } catch (err) {
-        console.error(`[robot] ${dir}:`, (err as Error).message)
-        unreadable.push(dir + path.sep) // one bad model never stops the scan
-      }
-      if (seen.size % 20 === 0) await breathe()
-      return
-    }
-    if (segments.length >= 8) return // guard against runaway trees
-    for (const e of folders) await walk(path.join(dir, e.name), [...segments, e.name])
-  }
-
-  function scanModel(modelDir: string, segments: string[], folders: Dirent[]) {
+  return function index(modelDir: string, segments: string[], folders: Dirent[], held: number): { id: number; license?: string; files: number } {
     const files = listFiles(modelDir)
     const folder = fieldsFromPath(segments, layout)
     const sheet = readSheet(modelDir)
@@ -191,8 +142,6 @@ async function scan(): Promise<ScanStats> {
     const license = meta.license && !meta.locks.license ? spellings.get(meta.license) ?? meta.license : meta.license
     const collection = web?.collection ?? sheet?.collection ?? folder.collection
     const rawName = sheet?.name ?? folder.model
-    if (meta.license) observations.set(meta.license.toLowerCase(), meta.license)
-    else noLicense.push({ path: modelDir, name: folder.model })
 
     const variantNames = new Map<string, string>([[ROOT_VARIANT, "autre"]])
     for (const e of folders) variantNames.set(e.name, recognizeVariant(e.name)?.kind ?? "autre")
@@ -217,6 +166,7 @@ async function scan(): Promise<ScanStats> {
         signature: meshSignature(files),
         held,
         up_manual: meta.locks.up && isUp(meta.up) ? meta.up : null,
+        names_kept: meta.locks.files ? 1 : 0,
       })
       const { id } = getModelId.get(modelDir) as { id: number }
 
@@ -231,7 +181,7 @@ async function scan(): Promise<ScanStats> {
       }
 
       // Known dimensions are kept as long as the file size has not changed.
-      type Previous = { rel_path: string; size: number; bbox_json: string | null; volume_mm3: number | null; geometry_done: number; preview: string | null }
+      type Previous = { rel_path: string; size: number; bbox_json: string | null; volume_mm3: number | null; geometry_done: number; preview: string | null; thumb: string | null }
       const previous = new Map((previousFiles.all(id) as Previous[]).map((r) => [r.rel_path, r]))
       deleteFiles.run(id)
       for (const f of files) {
@@ -239,15 +189,90 @@ async function scan(): Promise<ScanStats> {
         const old = previous.get(f.rel)
         const kept = old && old.size === f.size ? old : null
         insertFile.run(id, variantIds.get(top) ?? null, f.rel, f.ext, f.size, IMAGE_EXTS.has(f.ext) ? 1 : 0,
-          kept?.bbox_json ?? null, kept?.volume_mm3 ?? null, kept?.geometry_done ?? (PARSEABLE_MESH_EXTS.has(f.ext) && f.size > 0 ? 0 : 1), kept?.preview ?? null)
+          kept?.bbox_json ?? null, kept?.volume_mm3 ?? null, kept?.geometry_done ?? (PARSEABLE_MESH_EXTS.has(f.ext) && f.size > 0 ? 0 : 1), kept?.preview ?? null,
+          IMAGE_EXTS.has(f.ext) ? kept?.thumb ?? thumbKey(path.join(modelDir, f.rel), f.size) : null)
       }
+      refreshCover(db, id)
       setTags(db, id, meta.tags ?? [])
       indexModel(db, id)
     })()
 
-    seen.add(modelDir)
-    if (!held) depths.set(segments.length, (depths.get(segments.length) ?? 0) + 1)
-    fileCount += files.length
+    return { id: (getModelId.get(modelDir) as { id: number }).id, license: meta.license, files: files.length }
+  }
+}
+
+/** Indexes one model of the library, without a full pass. */
+export function scanOne(modelDir: string): number {
+  const db = getDb()
+  const segments = path.relative(path.resolve(config.libraryPath), modelDir).split(path.sep)
+  if (segments[0] === ".." || !segments[0]) throw new Error("outside the library")
+  const folders = readdirSync(modelDir, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith("."))
+  return indexer(db, configuredLayout(), readSpellings(db))(modelDir, segments, folders, 0).id
+}
+
+async function scan(): Promise<ScanStats> {
+  const started = Date.now()
+  const db = getDb()
+  const { since } = db.prepare("SELECT datetime('now', '+1 second') AS since").get() as { since: string }
+  const layout = configuredLayout()
+  const observations = new Map<string, string>() // observed license → canonical form
+  const noLicense: Array<{ path: string; name: string }> = [] // candidates for AI suggestion
+  const seen = new Set<string>()
+  const unreadable: string[] = []
+  const metaFiles = new Set<string>()
+  const depths = new Map<number, number>()
+  let fileCount = 0
+
+  const spellings = readSpellings(db)
+  const index = indexer(db, layout, spellings)
+
+  function read(dir: string): Dirent[] | null {
+    try {
+      return readdirSync(dir, { withFileTypes: true })
+    } catch (err) {
+      console.warn(`[robot] ${dir} unreadable:`, (err as Error).message)
+      unreadable.push(dir + path.sep)
+      return null
+    }
+  }
+
+  // The organizer, maybe in the other process, waits for the end of the scan.
+  const beat = db.prepare("INSERT INTO scan_state (key, value) VALUES ('scanning', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+  beat.run(String(Date.now()))
+
+  let held = 0 // 1 while reading the folder of models to identify
+
+  async function walk(dir: string, segments: string[]) {
+    const entries = read(dir)
+    if (!entries) return
+    if (entries.some((e) => e.name === ".meta3d.json")) metaFiles.add(dir)
+
+    const isSheetModel = segments.length > 0 && entries.some((e) => e.isFile() && e.name === SHEET_FILE)
+    const folders = entries.filter((e) => e.isDirectory() && !e.name.startsWith("."))
+    // At the configured depth, a folder is a model — unless it groups folders that have their own sheet.
+    const isDepthModel =
+      segments.length === layout.length &&
+      !folders.some((e) => existsSync(path.join(dir, e.name, SHEET_FILE)))
+    if (isSheetModel || isDepthModel) {
+      try {
+        const found = index(dir, segments, folders, held)
+        if (found.license) observations.set(found.license.toLowerCase(), found.license)
+        else noLicense.push({ path: dir, name: segments.at(-1)! })
+        seen.add(dir)
+        if (!held) depths.set(segments.length, (depths.get(segments.length) ?? 0) + 1)
+        fileCount += found.files
+      } catch (err) {
+        console.error(`[robot] ${dir}:`, (err as Error).message)
+        unreadable.push(dir + path.sep) // one bad model never stops the scan
+      }
+      if (seen.size % 20 === 0) {
+        beat.run(String(Date.now()))
+        await breathe()
+      }
+      return
+    }
+    if (segments.length >= 8) return // guard against runaway trees
+    for (const e of folders) await walk(path.join(dir, e.name), [...segments, e.name])
   }
 
   const root = path.resolve(config.libraryPath)

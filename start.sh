@@ -7,7 +7,10 @@ nitro_pid=$!
 
 # The robot runs as TypeScript through tsx (runtime dependency).
 # TODO: precompile the robot at build time to drop tsx from the final image.
-./node_modules/.bin/tsx robot/index.ts &
+# Low priority: reading meshes must never slow the pages down.
+gentle="nice -n 10"
+command -v ionice >/dev/null && gentle="$gentle ionice -c 2 -n 7"
+$gentle ./node_modules/.bin/tsx robot/index.ts &
 robot_pid=$!
 
 trap 'kill $nitro_pid $robot_pid 2>/dev/null' TERM INT

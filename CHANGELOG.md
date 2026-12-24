@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.7.0 — December 24, 2026
+
+- **Much faster pages.** Every picture used to be the original photo, read from the hard disk each time. Atelier now makes small copies (kept in appdata) and the browser keeps them. The robot runs at low priority, and stops reading meshes in the background while someone is browsing.
+- **Add files** (new button, or drop them on any page): files, folders or archives (zip, 7z, rar, tar), as downloaded. Atelier opens them, finds the name, license and creator when they are written somewhere, files the model and shows it within seconds. Files already in the library are recognised, byte for byte, and not added twice.
+- **The arrival folder** goes through the same path. It waits until a copy is finished; processed archives are kept in `_integrated`.
+- **Organizer** (new page, off by default): renames and files every model by license, creator and collection. Readable folders, `lowercase_with_underscores` files, `model.json` kept in step. Never overwrites; every change is recorded first and can be undone; survives a power cut. Turn it on in the page or with `ATELIER_ORGANIZE=auto`.
+- The identification robot can also be set from the environment: `ATELIER_IDENTIFY=propose` or `auto`.
+- Folders and files created by Atelier belong to the owner of the library, not to root.
+- Removed: the “To tidy” queue and its API (`/api/queue/tidy`), replaced by `/api/drops`.
+
 ## 0.6.1 — December 24, 2026
 
 - New colours and shapes on the same layout: white panels on light grey, a floating navigation, rounder corners, a touch of blue, models lit on a neutral backdrop. The dark theme follows. New typeface (Onest).

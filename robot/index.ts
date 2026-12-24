@@ -2,7 +2,10 @@ import { assertConfig, config } from "./config"
 import { scanLibrary } from "./inventory"
 import { computeGeometry, prunePreviews } from "./previews"
 import { identifyLoop } from "./identify"
-import { scanArrivee } from "./arrivee"
+import { dropsLoop, resumeDrops, watchArrivals } from "./drops"
+import { finishOrganize, organizeLoop } from "./organize"
+import { makeCovers, pruneThumbs } from "./thumbs"
+import { getDb } from "../shared/db"
 
 /**
  * Robot entry point: a full pass at startup (with retry — network mounts may
@@ -18,26 +21,24 @@ async function runScan() {
   )
 }
 
-function runArrivee() {
+function runArrivals() {
   try {
-    const n = scanArrivee()
-    if (n > 0) console.log(`[robot] arrival: ${n} entr(y/ies) processed`)
+    const n = watchArrivals()
+    if (n > 0) console.log(`[robot] arrival: ${n} new entr(y/ies)`)
   } catch (err) {
     console.error("[robot] arrival:", err)
   }
 }
 
+/** Someone opened a page in the last seconds: the disks are for them. */
+function visited(): boolean {
+  const row = getDb().prepare("SELECT value FROM scan_state WHERE key = 'last_visit'").get() as { value: string } | undefined
+  return !!row && Date.now() - Number(row.value) < 20_000
+}
+
 async function main() {
   if (!assertConfig()) process.exit(1)
   console.log(`[robot] library: ${config.libraryPath} (model depth = ${config.modelDepth})`)
-
-  // Watched arrival folder — starts even if the library mount is late.
-  runArrivee()
-  if (config.arriveePath) {
-    const interval = Number(process.env.ATELIER_ARRIVEE_INTERVAL ?? 60) * 1000
-    setInterval(runArrivee, interval)
-    console.log(`[robot] watching ${config.arriveePath} every ${interval / 1000}s`)
-  }
 
   if (process.argv.includes("--once")) {
     await runScan()
@@ -49,6 +50,7 @@ async function main() {
   const RETRY_MS = 5 * 60_000
   for (;;) {
     try {
+      finishOrganize()
       await runScan()
       break
     } catch (err) {
@@ -57,11 +59,21 @@ async function main() {
     }
   }
 
+  // From here on, folders can move.
+  resumeDrops()
+  if (config.arriveePath) {
+    const interval = Math.max(5, Number(process.env.ATELIER_ARRIVEE_INTERVAL) || 60) * 1000
+    runArrivals()
+    setInterval(runArrivals, interval)
+    console.log(`[robot] watching ${config.arriveePath} every ${interval / 1000}s`)
+  }
+  void dropsLoop()
+  void organizeLoop()
+
   // Full pass every night.
   const DAY = 24 * 60 * 60 * 1000
   setInterval(() => {
     runScan().catch((err) => console.error("[robot] scan failed:", err))
-    runArrivee()
   }, DAY)
 
   void identifyLoop()
@@ -71,11 +83,14 @@ async function main() {
   // pass over terabytes of meshes never delays the library itself.
   for (;;) {
     try {
-      const { done, left } = await computeGeometry(60_000)
+      // Covers first: every page shows them.
+      const covers = await makeCovers(10_000)
+      if (covers.done > 0) console.log(`[robot] pictures: ${covers.done} thumbnail(s) made, ${covers.left} left`)
+      const { done, left } = await computeGeometry(covers.left ? 1000 : 60_000, visited)
       if (done > 0) console.log(`[robot] geometry: ${done} mesh(es) read, ${left} left`)
-      if (done > 0 && left === 0) prunePreviews()
+      if (done > 0 && left === 0) { prunePreviews(); pruneThumbs() }
       // Short pause when idle: a model just opened in the browser is served next.
-      await new Promise((resolve) => setTimeout(resolve, left > 0 ? 200 : 5000))
+      await new Promise((resolve) => setTimeout(resolve, done > 0 || covers.left ? 200 : 5000))
     } catch (err) {
       console.error("[robot] geometry:", (err as Error).message)
       await new Promise((resolve) => setTimeout(resolve, 60_000))

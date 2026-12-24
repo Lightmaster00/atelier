@@ -16,7 +16,7 @@ watch(() => props.id, async (id) => {
   const res = await $fetch<any>(`/api/models/${id}`).catch(() => null)
   if (mine === request) { data.value = res; shot.value = 0 }
 }, { immediate: true })
-const pictures = computed<string[]>(() => (data.value?.files ?? []).filter((f: any) => f.is_image).slice(0, 8).map((f: any) => `/api/file?path=${encodeURIComponent(`${data.value.model.path}/${f.rel_path}`)}`))
+const pictures = computed<Array<{ small: string; large: string }>>(() => (data.value?.files ?? []).filter((f: any) => f.thumb_url).slice(0, 8).map((f: any) => ({ small: f.thumb_url, large: f.large_url })))
 const size = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} ${t("unit.gb")}` : `${Math.max(1, Math.round(n / 1e6))} ${t("unit.mb")}`)
 async function queue() {
   try { await $fetch("/api/print-queue", { method: "POST", body: { model_id: props.id } }); added.value = t("queue.added"); refresh() } catch (err: any) { added.value = t("common.failed", { msg: err.statusMessage ?? err.message }) }
@@ -27,9 +27,9 @@ async function queue() {
   <aside class="peek" :aria-label="t('peek.title')">
     <button class="shut" :aria-label="t('peek.close')" @click="emit('close')"><AppIcon name="close" /></button>
     <template v-if="data">
-      <ModelPicture :key="id" :cover="pictures[shot]" :drawing="data.model.render ? `/api/preview/${data.model.render}` : null" />
+      <ModelPicture :key="id" :cover="pictures[shot]?.large" :drawing="data.model.render ? `/api/preview/${data.model.render}` : null" />
       <div v-if="pictures.length > 1" class="strip">
-        <button v-for="(p, i) in pictures" :key="p" :aria-pressed="i === shot" :aria-label="t('peek.photo', { n: i + 1 })" @click="shot = i"><img :src="p" alt="" loading="lazy" /></button>
+        <button v-for="(p, i) in pictures" :key="p.small" :aria-pressed="i === shot" :aria-label="t('peek.photo', { n: i + 1 })" @click="shot = i"><img :src="p.small" alt="" loading="lazy" /></button>
       </div>
       <h2>{{ data.model.name }}</h2>
       <p class="links">

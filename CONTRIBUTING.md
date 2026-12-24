@@ -10,7 +10,7 @@ The server is published under **AGPL-3.0** (see [LICENSE](./LICENSE)). Any exter
 
 These rules are not negotiable — a PR violating them will be refused:
 
-- The app **never deletes** a library file. Tidying from the arrival folder is a verified move (identical size before removing the source).
+- The app **never deletes nor overwrites** a library file. The organizer writes each change in `organize_moves` before acting, so that it can be finished, cancelled or undone. Loose files and folders of the arrival folder are copied, checked, then removed from there; archives are kept in `_integrated`.
 - **No hashing** of existing library files; only incoming files (arrival folder, imports) are hashed, to detect duplicates.
 - Any manual correction is **locked** and never overwritten by the robot.
 - **No slicer code** (OrcaSlicer or any other) is reused in the app. An embedded slicer is not planned.

@@ -228,6 +228,12 @@ export function getSetting(db: Database.Database, key: string, fallback = ""): s
   return row?.value ?? fallback
 }
 
+/** How a robot works: chosen in the interface, else in the environment (ATELIER_IDENTIFY, ATELIER_ORGANIZE), else off. */
+export function getMode(db: Database.Database, robot: "identify" | "organize"): "off" | "propose" | "auto" {
+  const mode = getSetting(db, `${robot}_mode`) || process.env[`ATELIER_${robot.toUpperCase()}`] || "off"
+  return mode === "auto" || (mode === "propose" && robot === "identify") ? mode : "off"
+}
+
 export function setSetting(db: Database.Database, key: string, value: string) {
   db.prepare(
     "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",

@@ -8,6 +8,26 @@ const { counts, refresh } = useOverview()
 const { categoryName } = useLibraryNames()
 const drawer = ref(false) // small screens
 const palette = ref(false)
+const { addTransfer } = useDrops()
+
+// 3D files dropped on any page.
+const dragging = ref(false)
+let leave: ReturnType<typeof setTimeout> | undefined
+const carriesFiles = (e: DragEvent) => !!user.value && !!e.dataTransfer?.types.includes("Files")
+function dragOver(e: DragEvent) {
+  if (!carriesFiles(e)) return
+  e.preventDefault()
+  dragging.value = true
+  clearTimeout(leave)
+  leave = setTimeout(() => { dragging.value = false }, 300) // no reliable event when the pointer leaves the window
+}
+function dropped(e: DragEvent) {
+  dragging.value = false
+  if (e.defaultPrevented || !carriesFiles(e)) return
+  e.preventDefault()
+  addTransfer(e.dataTransfer!)
+  if (route.path !== "/files") router.push("/files")
+}
 
 const bare = computed(() => route.path === "/login")
 async function open() {
@@ -28,8 +48,8 @@ function keys(e: KeyboardEvent) {
   if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing)) { if (user.value) { e.preventDefault(); palette.value = true } }
   if (e.key === "Escape") drawer.value = false
 }
-onMounted(() => { initLocale(); initTheme(); open(); addEventListener("keydown", keys) })
-onBeforeUnmount(() => removeEventListener("keydown", keys))
+onMounted(() => { initLocale(); initTheme(); open(); addEventListener("keydown", keys); addEventListener("dragover", dragOver); addEventListener("drop", dropped) })
+onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListener("dragover", dragOver); removeEventListener("drop", dropped) })
 watch(() => route.path, (to, from) => { if (from === "/login") open(); else if (user.value) refresh() })
 watch(() => route.fullPath, () => { drawer.value = false })
 
@@ -54,7 +74,7 @@ const groups = computed<Array<{ title: string; links: Link[] }>>(() => [
   { title: "nav.group.tidy", links: [
     { to: "/identifier", label: "nav.identify", icon: "tag", n: counts.value?.waiting },
     { to: "/a-nettoyer", label: "nav.cleanup", icon: "broom" },
-    { to: "/files", label: "nav.queues", icon: "inbox", n: counts.value?.tidy },
+    { to: "/rangement", label: "nav.organize", icon: "inbox" },
   ] },
 ])
 const here = (to: string) => (to === "/" ? route.path === "/" || route.path.startsWith("/models/") : route.path === to)
@@ -73,6 +93,7 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
     <aside id="side" class="rail" :class="{ open: drawer }">
       <NuxtLink to="/" class="brand wide">Atelier</NuxtLink>
       <button class="seek" @click="palette = true"><AppIcon name="find" :size="16" /> {{ t("palette.open") }} <kbd>⌘K</kbd></button>
+      <NuxtLink to="/files" class="give" :class="{ on: route.path === '/files' }" :aria-current="route.path === '/files' ? 'page' : undefined"><AppIcon name="add" /> <span>{{ t("nav.add") }}</span> <span v-if="counts?.drops" class="num">{{ counts.drops }}</span></NuxtLink>
       <nav :aria-label="t('nav.main')">
         <div v-for="g in groups" :key="g.title" class="group">
           <p v-if="g.title">{{ t(g.title) }}</p>
@@ -100,6 +121,7 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
       </div>
     </aside>
     <div id="content"><NuxtPage /></div>
+    <div v-if="dragging && route.path !== '/files'" class="landing"><strong>{{ t("drop.anywhere") }}</strong></div>
     <SearchPalette v-if="palette" @close="palette = false" />
   </div>
 </template>
@@ -110,9 +132,14 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
 .brand { color: var(--rail-text); font-weight: 750; font-size: 1.35rem; letter-spacing: -0.035em; }
 .brand:hover { text-decoration: none; }
 .brand.wide { padding: 0 0.7rem 1rem; }
-.seek { display: flex; align-items: center; gap: 0.55rem; background: var(--rail-field); border: 0; color: var(--rail-muted); text-align: left; margin-bottom: 1rem; }
+.seek { display: flex; align-items: center; gap: 0.55rem; background: var(--rail-field); border: 0; color: var(--rail-muted); text-align: left; margin-bottom: 0.5rem; }
 .seek:hover { color: var(--rail-text); }
 kbd { margin-left: auto; font: inherit; font-size: 0.78rem; }
+.give { display: flex; align-items: center; gap: 0.55rem; padding: 0.55rem 0.85rem; margin-bottom: 1.1rem; border-radius: var(--r-b); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.give:hover { text-decoration: none; filter: brightness(1.08); }
+.give .num { margin-left: auto; padding: 0 0.45rem; border-radius: 99px; background: var(--on-accent); color: var(--accent); font-size: 0.8rem; }
+.landing { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--veil); pointer-events: none; }
+.landing strong { padding: 1.6rem 2.4rem; border-radius: var(--r-l); background: var(--panel); border: 2px dashed var(--accent); font-size: 1.25rem; }
 .group { margin-bottom: 1rem; }
 .group p { margin: 0 0 0.25rem; padding: 0 0.7rem; font-size: 0.82rem; color: var(--rail-muted); }
 nav a, .foot a { position: relative; display: flex; align-items: center; gap: 0.65rem; padding: 0.45rem 0.7rem; border-radius: var(--r-b); color: var(--rail-text); }
