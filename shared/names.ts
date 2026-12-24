@@ -121,7 +121,9 @@ const DULL = /^(uncategorized|unknown.*|inconnu|divers|misc|to identify|download
 export function collectionLabel(collection: string | null | undefined, ctx: { license?: string | null; creator?: string | null } = {}): string | null {
   const c = (collection ?? "").replaceAll("_", " ").replace(/\s*\(\s*\d{2,4}\s*-\s*\d{2,4}\s*\)/g, "").replace(/^\d{1,3}\s*[-.]?\s+(?=\p{L})/u, "").replace(/^(19|20)\d\d-\d\d\s*-\s*/, "").replace(/\s+/g, " ").trim()
   if (!c || DULL.test(c)) return null
-  const k = compact(c)
-  if (ctx.creator && (sameCreator(c, ctx.creator) || compact(ctx.creator).startsWith(k))) return null
-  return ctx.license && licenseKey(ctx.license) === licenseKey(c) ? null : c
+  // “Collection 3DMomoji”, “Pack Marvel”: nothing more than the name of the creator or of the license.
+  const own = c.replace(/^(collection|pack|by)\s+/i, "")
+  const k = compact(own)
+  if (ctx.creator && (sameCreator(own, ctx.creator) || compact(ctx.creator).startsWith(k))) return null
+  return ctx.license && licenseKey(ctx.license) === licenseKey(own) ? null : c
 }

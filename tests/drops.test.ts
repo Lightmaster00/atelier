@@ -22,6 +22,7 @@ const { processDrops, watchArrivals, dropFolder, resumeDrops } = await import(".
 const { ensureThumb, makeCovers } = await import("../robot/thumbs")
 const { getDb } = await import("../shared/db")
 const { cleanStem, renamePlan } = await import("../shared/file-names")
+const { collectionLabel } = await import("../shared/names")
 const { dropName, licenseFromText } = await import("../shared/guess")
 
 const stl = (n = 1) => `solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex ${n} 0 0\nvertex 0 20 5\nendloop\nendfacet\nendsolid a\n`
@@ -199,4 +200,10 @@ test("thumbnails are small, made once, and refuse any other address", async () =
   assert.deepEqual([width, format], [480, "webp"])
   assert.equal(await ensureThumb("../../etc/passwd"), null)
   assert.equal(await ensureThumb("0".repeat(40)), null)
+})
+
+test("a collection named after its creator or its license is no collection", () => {
+  assert.equal(collectionLabel("Collection 3DMomoji", { creator: "3DMomoji", license: "Naruto" }), null)
+  assert.equal(collectionLabel("Pack Marvel", { creator: "Wicked", license: "Marvel" }), null)
+  assert.equal(collectionLabel("Collection d'hiver", { creator: "Wicked", license: "Marvel" }), "Collection d'hiver")
 })

@@ -242,7 +242,15 @@ export async function organize(budgetMs: number): Promise<{ changed: number; lef
   return { changed, left: (db.prepare(`SELECT COUNT(*) AS n FROM models WHERE ${TO_ORGANIZE}`).get() as { n: number }).n }
 }
 
+/** To raise when the naming rules change: every model is then checked again. */
+const RULES = "2"
+
 export async function organizeLoop() {
+  const db = getDb(), seen = db.prepare("SELECT value FROM scan_state WHERE key = 'organize_rules'").get() as { value: string } | undefined
+  if (seen?.value !== RULES) {
+    db.prepare("UPDATE models SET organized_at = NULL").run()
+    db.prepare("INSERT INTO scan_state (key, value) VALUES ('organize_rules', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(RULES)
+  }
   for (;;) {
     let pause = 10_000
     try {

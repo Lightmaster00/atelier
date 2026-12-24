@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.7.2 — December 24, 2026
+
+- A collection that only repeats its creator or its license (“Collection 3DMomoji”) no longer gets a folder. The organizer checks every model again when its rules change.
+
 ## 0.7.1 — December 24, 2026
 
 - A restart no longer reads the whole library again (twenty minutes with 190,000 files): added files, thumbnails and the organizer start at once, and the full pass keeps its daily rhythm.
