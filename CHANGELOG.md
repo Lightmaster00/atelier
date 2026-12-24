@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.8.1 — December 24, 2026
+
+- A model that is also inside a bigger bundle is no longer set aside as a copy, even when the bundle bears the name of its character or comes from the same collection.
+- Bulk corrections can bring back the copies they set aside: `{ "op": "restore", "path": "<name of the corrections file>" }`.
+
 ## 0.8.0 — December 24, 2026
 
 - **Corrections in bulk.** A JSON file dropped in `.corrections`, in the library or next to it, can rename and refile models, split a pack into models, gather the parts of one model, and find exact copies. The result of each item is written next to it.
