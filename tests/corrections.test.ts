@@ -1,0 +1,106 @@
+import { after, test } from "node:test"
+import assert from "node:assert/strict"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+
+const base = mkdtempSync(path.join(tmpdir(), "atelier-corr-"))
+const root = path.join(base, "parts"), waiting = path.join(base, "a-identifier")
+process.env.ATELIER_LIBRARY_PATH = root
+process.env.ATELIER_IDENTIFY_PATH = waiting
+process.env.ATELIER_APPDATA = path.join(base, "appdata")
+process.env.ATELIER_MODEL_DEPTH = "5"
+delete process.env.ATELIER_LAYOUT
+after(() => rmSync(base, { recursive: true, force: true }))
+const { config } = await import("../robot/config")
+const { scanLibrary } = await import("../robot/inventory")
+const { applyCorrections, undoFalseCreators } = await import("../robot/corrections")
+const { getDb } = await import("../shared/db")
+const { cleanName, licenseIn } = await import("../shared/names")
+
+const body = (seed: number, n = 30_000) => Buffer.alloc(n, `solid ${seed} `)
+const put = (rel: string, c: Buffer | string = "x", dir = root) => { const f = path.join(dir, rel); mkdirSync(path.dirname(f), { recursive: true }); writeFileSync(f, c) }
+const at = (rel: string): any => getDb().prepare("SELECT * FROM models WHERE path = ? AND missing_since IS NULL").get(path.join(root, rel))
+let n = 0
+async function correct(items: unknown[]) {
+  const f = `.corrections/${++n}.json`
+  put(f, JSON.stringify({ items }))
+  utimesSync(path.join(root, f), new Date(0), new Date(0))
+  await applyCorrections()
+  return JSON.parse(readFileSync(path.join(root, `.corrections/${n}.result.json`), "utf8")).results
+}
+
+test("the waiting folder is the one of the settings", () => assert.equal(config.identifyPath, waiting))
+
+test("names", () => {
+  assert.equal(cleanName("Yoda from Gambody", { license: "Star Wars", creator: "Gambody" }), "Yoda")
+  assert.equal(cleanName("Star Wars Qui Gon Jinn", { license: "Star Wars", creator: "CA3D Studios" }), "Qui Gon Jinn")
+  assert.equal(cleanName("Jurassic Park 25th Anniversary", { license: "Jurassic Park" }), "Jurassic Park 25th Anniversary")
+  assert.equal(cleanName("Red Sonja", { license: "Red Sonja" }), "Red Sonja")
+  assert.equal(licenseIn("Caitlyn from Arcane", ["Marvel", "League of Legends"]), "League of Legends")
+})
+
+test("set, split, merge", async () => {
+  put("figures/Original/Sanix3D/Uncategorized/Captain Price Call of Duty/a.stl", body(1))
+  put("figures/Original/GR8Tech/Uncategorized/Inconnu/GR8 Ayla/a.stl", body(2)); put("figures/Original/GR8Tech/Uncategorized/Inconnu/Solo Leveling/b.stl", body(3)); put("figures/Original/GR8Tech/Uncategorized/Inconnu/info.txt")
+  put("figures/Solo Leveling/GR8Tech/Uncategorized/Beru/c.stl", body(4))
+  put("figures/Original/Jack Papper/Uncategorized/STL/p.stl", body(5)); put("figures/Original/Jack Papper/Uncategorized/Presupported/p.stl", body(6))
+  put("figures/Marvel/Wicked/Uncategorized/Hulk/Renders/a.jpg"); put("figures/Marvel/Wicked/Uncategorized/Hulk/h.stl", body(7))
+  put("figures/Marvel/Wicked/Uncategorized/Renders/a.jpg")
+  await scanLibrary()
+  assert.equal(at("figures/Marvel/Wicked/Uncategorized/Renders"), undefined) // pictures are no model
+  const r = await correct([
+    { op: "set", path: "figures/Original/Sanix3D/Uncategorized/Captain Price Call of Duty", license: "Call of Duty" },
+    { op: "split", path: "figures/Original/GR8Tech/Uncategorized/Inconnu", items: { "Solo Leveling": { name: "Cha Hae-In", license: "Solo Leveling" } } },
+    { op: "merge", paths: ["figures/Original/Jack Papper/Uncategorized/STL", "figures/Original/Jack Papper/Uncategorized/Presupported"], name: "Pepper" },
+    { op: "set", path: "nowhere", license: "x" },
+  ])
+  assert.equal(at("figures/Call of Duty/Sanix3D/Uncategorized/Captain Price").license, "Call of Duty")
+  assert.equal(at("figures/Original/GR8Tech/Uncategorized/GR8 Ayla").creator, "GR8Tech")
+  assert.ok(at("figures/Solo Leveling/GR8Tech/Uncategorized/Cha Hae-In"))
+  assert.equal(at("figures/Original/GR8Tech/Uncategorized/Inconnu"), undefined)
+  assert.ok(existsSync(path.join(base, "_doublons/figures/Original/GR8Tech/Uncategorized/Inconnu/info.txt")))
+  assert.deepEqual(readdirSync(path.join(root, "figures/Original/Jack Papper/Uncategorized/Pepper")).sort(), [".meta3d.json", "Presupported", "STL"])
+  assert.equal(at("figures/Original/Jack Papper/Uncategorized/Pepper").mesh_count, 2)
+  assert.equal(r[3].error, "model not found")
+  const before = getDb().prepare("SELECT path, name, license, creator FROM models WHERE missing_since IS NULL ORDER BY path").all()
+  await scanLibrary()
+  assert.deepEqual(getDb().prepare("SELECT path, name, license, creator FROM models WHERE missing_since IS NULL ORDER BY path").all(), before)
+})
+
+test("exact copies go aside; a different file, or a figure of a bundle, stays", async () => {
+  const full = "figures/DC Comics/KC Studio/Uncategorized/Joker"
+  for (const [i, f] of ["1.4 Scale/head.stl", "1.4 Scale/arm.stl", "1.4 Scale/leg.stl", "1.6 Scale/head.stl", "1.6 Scale/x.stl", "1.6 Scale/y.stl", "1.6 Scale/z.stl"].entries()) put(`${full}/${f}`, body(10 + i, 40_000 + i))
+  const part = "figures/KC Studio/Uncategorized/Joker/1.4 Scale"
+  for (const [i, f] of ["head.stl", "arm.stl", "leg.stl"].entries()) put(`${part}/${f}`, body(10 + i, 40_000 + i))
+  // Same sizes, other contents.
+  for (const [i, f] of ["head.stl", "arm.stl", "leg.stl"].entries()) put(`figures/DC Comics/KC Studio/Uncategorized/Joker (2)/${f}`, body(90 + i, 40_000 + i))
+  // A figure sold alone and in a bundle.
+  for (let i = 0; i < 4; i++) { put(`figures/DC Comics/Sanix3D/Uncategorized/Superman/p${i}.stl`, body(30 + i, 50_000 + i)); put(`figures/DC Comics/Sanix3D/Uncategorized/Justice League/superman/p${i}.stl`, body(30 + i, 50_000 + i)) }
+  for (let i = 0; i < 9; i++) put(`figures/DC Comics/Sanix3D/Uncategorized/Justice League/others/o${i}.stl`, body(40 + i, 60_000 + i))
+  // The waiting copy is the fuller one: it takes the creator over.
+  for (let i = 0; i < 3; i++) { put(`figures/Naruto/Azerama/Uncategorized/Konan/k${i}.stl`, body(60 + i, 70_000 + i)); put(`figures/Naruto/Unknown Creator/Anime Girls/Konan/k${i}.stl`, body(60 + i, 70_000 + i), waiting) }
+  put("figures/Naruto/Unknown Creator/Anime Girls/Konan/base.stl", body(66, 70_009), waiting)
+  await scanLibrary()
+  const [{ copies }] = await correct([{ op: "duplicates" }])
+  assert.deepEqual(copies.map((c: any) => path.relative(root, c.copy)).sort(), ["figures/KC Studio/Uncategorized/Joker/1.4 Scale", "figures/Naruto/Azerama/Uncategorized/Konan"])
+  assert.ok(existsSync(path.join(base, "_doublons", part, "head.stl")))
+  assert.ok(!existsSync(path.join(root, "figures/KC Studio")))
+  assert.ok(at("figures/DC Comics/KC Studio/Uncategorized/Joker (2)") && at("figures/DC Comics/Sanix3D/Uncategorized/Superman"))
+  const konan = getDb().prepare("SELECT * FROM models WHERE name = 'Konan' AND missing_since IS NULL").all() as any[]
+  assert.deepEqual([konan.length, konan[0].creator, konan[0].held, konan[0].mesh_count], [1, "Azerama", 0, 4])
+})
+
+test("“Uncategorized” is no creator: the false identifications go back to the waiting folder", async () => {
+  put("figures/Original/Unknown Creator/Uncategorized/Atsu/a.stl", body(70), waiting)
+  put("home/Original/Uncategorized/Uncategorized/Vase/v.stl", body(71))
+  await scanLibrary()
+  assert.equal(at("home/Original/Uncategorized/Uncategorized/Vase").creator, "Inconnu")
+  const { applyIdentity } = await import("../robot/identify")
+  const id = (getDb().prepare("SELECT id FROM models WHERE name = 'Atsu'").get() as any).id
+  await applyIdentity(id, { name: "Atsu", creator: "Uncategorized", license: "Original", collection: "Uncategorized" }, null, "robot")
+  getDb().prepare("UPDATE models SET creator = 'Uncategorized' WHERE id = ?").run(id) // what 0.7.2 wrote
+  assert.equal(undoFalseCreators(getDb()), 1)
+  const m = getDb().prepare("SELECT * FROM models WHERE id = ?").get(id) as any
+  assert.deepEqual([m.held, m.path], [1, path.join(waiting, "figures/Original/Unknown Creator/Uncategorized/Atsu")])
+})

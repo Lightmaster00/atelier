@@ -4,15 +4,16 @@ import type Database from "better-sqlite3"
 import { getDb, getMode } from "../shared/db"
 import { renamePlan } from "../shared/file-names"
 import { folderName } from "../shared/identify"
-import { indexModel, refreshCover, UNKNOWN_CREATOR } from "../shared/library"
-import { collectionLabel } from "../shared/names"
+import { indexModel, knownCreator, refreshCover } from "../shared/library"
+import { cleanName, collectionLabel } from "../shared/names"
 import { config } from "./config"
 import { MESH_EXTS } from "./completeness"
 import { existingName, moveFolder, pruneEmpty } from "./identify"
-import { IMAGE_EXTS } from "./inventory"
+import { IMAGE_EXTS, PICTURES } from "./inventory"
 import { fieldsFromPath, UNKNOWN_LICENSE, usedLayout } from "./layout"
 import { readMeta, saveMeta } from "./meta"
 import { SHEET_FILE } from "./sheet"
+import { undoFalseCreators } from "./corrections"
 
 /**
  * Organizer: gives every model of the library a readable folder, at the place
@@ -32,14 +33,14 @@ function idealFolder(db: Database.Database, m: Row, root: string): string {
   const segments = path.relative(root, m.path).split(path.sep)
   const layout = usedLayout(db)
   const now = fieldsFromPath(segments, layout)
-  const creator = m.creator && m.creator !== UNKNOWN_CREATOR ? m.creator : null
+  const creator = knownCreator(m.creator)
   const sorted = m.collection ?? ""
   // Only a name that says nothing more than its creator or its license goes away.
   const collection = collectionLabel(sorted, { license: m.license, creator }) ? sorted : SORTING.test(now.collection) ? now.collection : "Uncategorized"
   const values = {
     category: now.category || m.category || "figures",
     license: m.license || now.license || UNKNOWN_LICENSE,
-    creator: creator ?? (now.creator && SORTING.test(now.creator) ? now.creator : "Unknown Creator"),
+    creator: creator ?? (/^(unknown.*|inconnu)$/i.test(now.creator) ? now.creator : "Unknown Creator"),
     collection,
     model: m.name,
   }
@@ -74,7 +75,7 @@ export function planModel(id: number, filesOnly = false): Plan | null {
   const plan: Plan = {
     from: m.path,
     to: filesOnly ? m.path : idealFolder(db, m, root),
-    files: renamePlan(files, renamed, m.creator === UNKNOWN_CREATOR ? null : m.creator),
+    files: renamePlan(files, renamed, knownCreator(m.creator)),
   }
   return plan.to === plan.from && plan.files.length === 0 ? null : plan
 }
@@ -242,19 +243,39 @@ export async function organize(budgetMs: number): Promise<{ changed: number; lef
   return { changed, left: (db.prepare(`SELECT COUNT(*) AS n FROM models WHERE ${TO_ORGANIZE}`).get() as { n: number }).n }
 }
 
+/** New rules for names: applied to what was read before, without reading the disks again. */
+function refreshNames(db: Database.Database) {
+  const set = db.prepare("UPDATE models SET name = ?, updated_at = datetime('now') WHERE id = ?")
+  const typed = new Set((db.prepare("SELECT model_id AS id FROM identify_moves WHERE by = 'user' AND undone_at IS NULL").all() as Array<{ id: number }>).map((r) => r.id))
+  for (const m of db.prepare(`SELECT ${COLUMNS}, mesh_count FROM models WHERE missing_since IS NULL AND held = 0`).all() as Array<Row & { mesh_count: number }>) {
+    if (!m.mesh_count && PICTURES.test(path.basename(m.path))) { db.prepare("UPDATE models SET missing_since = datetime('now') WHERE id = ?").run(m.id); continue }
+    if (typed.has(m.id)) continue
+    const name = cleanName(m.name, { license: m.license, creator: m.creator, collection: m.collection })
+    if (name !== m.name) { set.run(name, m.id); indexModel(db, m.id) }
+  }
+}
+
 /** To raise when the naming rules change: every model is then checked again. */
-const RULES = "2"
+const RULES = "3"
 
 export async function organizeLoop() {
+  // Corrections name folders: they go before anything that renames them.
+  const { applyCorrections, correcting } = await import("./corrections")
+  try { await applyCorrections() } catch (err) { console.error("[robot] corrections:", (err as Error).message) }
   const db = getDb(), seen = db.prepare("SELECT value FROM scan_state WHERE key = 'organize_rules'").get() as { value: string } | undefined
   if (seen?.value !== RULES) {
+    if (getMode(db, "identify") !== "off" || getMode(db, "organize") !== "off") {
+      const n = undoFalseCreators(db)
+      if (n) console.log(`[robot] ${n} wrong identification(s) undone`)
+      refreshNames(db)
+    }
     db.prepare("UPDATE models SET organized_at = NULL").run()
     db.prepare("INSERT INTO scan_state (key, value) VALUES ('organize_rules', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(RULES)
   }
   for (;;) {
     let pause = 10_000
     try {
-      if (getMode(getDb(), "organize") === "auto") {
+      if (!correcting() && getMode(getDb(), "organize") === "auto") {
         const { changed, left } = await organize(5000)
         if (changed) console.log(`[robot] organizer: ${changed} model(s) renamed or moved, ${left} left to check`)
         if (left) pause = 300

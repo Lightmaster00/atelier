@@ -6,7 +6,7 @@ import { cleanName } from "../shared/names"
 import { certain, cleanTitle, creatorFromText, folderName, normalize, rank, recurringCreators, searchText } from "../shared/identify"
 import type { Candidate, Local, Scored } from "../shared/identify"
 import { findLicenseIssues } from "../shared/cleanup"
-import { indexModel, refreshCover, setTags, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
+import { indexModel, knownCreator, refreshCover, setTags, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
 import { config } from "./config"
 import { handOver } from "./owner"
 import { targetSegments } from "./layout"
@@ -26,7 +26,7 @@ interface ModelRow { id: number; path: string; name: string; category: string; l
 export interface Filing { name: string; creator: string; license: string; collection: string }
 
 const COLUMNS = "id, path, name, category, license, creator, collection, held"
-const known = (creator: string | null) => (creator && creator !== UNKNOWN_CREATOR ? creator : null)
+const known = knownCreator
 const getModel = (db: Database.Database, id: number) => db.prepare(`SELECT ${COLUMNS} FROM models WHERE id = ? AND missing_since IS NULL`).get(id) as ModelRow | undefined
 
 function localOf(db: Database.Database, m: ModelRow): Local {
@@ -120,6 +120,9 @@ export async function applyIdentity(modelId: number, filing: Filing, from: Parti
     if (meta.locks.license) meta.license = filing.license
   }
 
+  const creator = known(filing.creator)
+  filing = { ...filing, creator: creator ?? "Unknown Creator" }
+
   // Everything slow happens before the folder is touched.
   const hasPicture = !!db.prepare("SELECT 1 FROM model_files WHERE model_id = ? AND is_image = 1").get(m.id)
   const picture = !hasPicture && from?.image ? await downloadImage(from.image).catch(() => null) : null
@@ -127,7 +130,7 @@ export async function applyIdentity(modelId: number, filing: Filing, from: Parti
   if (getModel(db, m.id)?.path !== m.path) throw new Error("this model has just moved: try again")
 
   const web: WebInfo = {
-    name: filing.name, creator: filing.creator, license: filing.license || undefined, collection: filing.collection,
+    name: filing.name, creator: creator ?? undefined, license: filing.license || undefined, collection: filing.collection,
     description: from?.description, source_url: from?.url, site: from?.site, tags: cleanTags(from?.tags).slice(0, 15),
     original_name: meta.web?.original_name ?? m.name, by, at: new Date().toISOString().slice(0, 10),
   }
@@ -152,7 +155,7 @@ export async function applyIdentity(modelId: number, filing: Filing, from: Parti
       .run(m.id, m.path, target, before, imageAdded ? imageName : null, m.held, by, m.name, filing.name)
     db.prepare(`UPDATE models SET path = ?, held = 0, name = ?, creator = ?, license = ?, collection = ?,
         description = COALESCE(?, description), source_url = COALESCE(?, source_url), updated_at = datetime('now') WHERE id = ?`)
-      .run(target, filing.name, filing.creator, filing.license || null, filing.collection, web.description ?? null, web.source_url ?? null, m.id)
+      .run(target, filing.name, creator ?? UNKNOWN_CREATOR, filing.license || null, filing.collection, web.description ?? null, web.source_url ?? null, m.id)
     if (web.tags?.length && !meta.locks.tags) setTags(db, m.id, cleanTags([...(meta.tags ?? []), ...web.tags]))
     if (imageAdded) {
       db.prepare("INSERT INTO model_files (model_id, rel_path, ext, size, is_image, geometry_done, thumb) VALUES (?, ?, ?, ?, 1, 1, ?)")
@@ -243,7 +246,7 @@ export function availableSources(db: Database.Database): Source[] {
 export function knownCreators(db: Database.Database): string[] {
   const rows = db.prepare("SELECT DISTINCT creator FROM models WHERE creator NOT IN ('', ?) AND missing_since IS NULL").all(UNKNOWN_CREATOR) as Array<{ creator: string }>
   const names = db.prepare("SELECT name, license FROM models WHERE missing_since IS NULL").all() as Array<{ name: string; license: string | null }>
-  return [...rows.map((r) => r.creator), ...recurringCreators(names)]
+  return [...rows.map((r) => r.creator), ...recurringCreators(names)].filter((c) => known(c))
 }
 let cache: { at: number; creators: string[]; licenses: Map<string, string | null> } | null = null
 function knowledge(db: Database.Database) {
