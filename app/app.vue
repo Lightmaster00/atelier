@@ -34,10 +34,10 @@ async function open() {
   try {
     user.value = await $fetch("/api/auth/me")
     refresh()
-    // First launch: the setup page, until the library is scanned and a printer exists.
+    // First launch: the setup page, until the library is scanned. A printer can wait: browsing does not need one.
     if (route.path === "/") {
-      const s = await $fetch<{ library_configured: boolean; models_count: number; printers_count: number; last_scan: string | null }>("/api/setup/status").catch(() => null)
-      if (s && (!s.library_configured || (!s.last_scan && s.models_count === 0) || s.printers_count === 0)) router.push("/demarrage")
+      const s = await $fetch<{ library_configured: boolean; models_count: number; last_scan: string | null }>("/api/setup/status").catch(() => null)
+      if (s && (!s.library_configured || (!s.last_scan && s.models_count === 0))) router.push("/demarrage")
     }
   } catch {
     if (!bare.value) router.push("/login")
@@ -60,24 +60,22 @@ async function logout() {
 }
 
 type Link = { to: string; label: string; icon: string; n?: number }
+/** Pages that belong together: one entry in the menu, tabs at the top of each. */
+const SETS = [
+  [{ to: "/materiaux", label: "nav.materials" }, { to: "/imprimantes", label: "nav.printers" }, { to: "/historique", label: "nav.history" }],
+  [{ to: "/identifier", label: "nav.identify" }, { to: "/a-nettoyer", label: "nav.cleanup" }, { to: "/rangement", label: "nav.organize" }],
+]
+const tabs = computed(() => SETS.find((set) => set.some((s) => s.to === route.path)) ?? null)
 const groups = computed<Array<{ title: string; links: Link[] }>>(() => [
   { title: "", links: [{ to: "/", label: "nav.library", icon: "library", n: counts.value?.models }] },
-  { title: "nav.group.print", links: [
+  { title: "", links: [
     { to: "/choisir", label: "nav.choose", icon: "heart", n: counts.value?.shortlist },
     { to: "/a-imprimer", label: "nav.printQueue", icon: "queue", n: counts.value?.queue },
-    { to: "/historique", label: "nav.history", icon: "history" },
-  ] },
-  { title: "nav.workshop", links: [
-    { to: "/materiaux", label: "nav.materials", icon: "spool" },
-    { to: "/imprimantes", label: "nav.printers", icon: "printer", n: counts.value?.printers },
-  ] },
-  { title: "nav.group.tidy", links: [
-    { to: "/identifier", label: "nav.identify", icon: "tag", n: counts.value?.waiting },
-    { to: "/a-nettoyer", label: "nav.cleanup", icon: "broom" },
-    { to: "/rangement", label: "nav.organize", icon: "inbox" },
+    { to: "/materiaux", label: "nav.workshop", icon: "spool" },
+    { to: "/identifier", label: "nav.group.tidy", icon: "broom", n: counts.value?.waiting },
   ] },
 ])
-const here = (to: string) => (to === "/" ? route.path === "/" || route.path.startsWith("/models/") : route.path === to)
+const here = (to: string) => (to === "/" ? route.path === "/" || route.path.startsWith("/models/") : route.path === to || !!tabs.value && tabs.value[0]!.to === to)
 const category = computed(() => (route.path === "/" && typeof route.query.category === "string" ? route.query.category : null))
 </script>
 
@@ -95,7 +93,7 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
       <button class="seek" @click="palette = true"><AppIcon name="find" :size="16" /> {{ t("palette.open") }} <kbd>⌘K</kbd></button>
       <NuxtLink to="/files" class="give" :class="{ on: route.path === '/files' }" :aria-current="route.path === '/files' ? 'page' : undefined"><AppIcon name="add" /> <span>{{ t("nav.add") }}</span> <span v-if="counts?.drops" class="num">{{ counts.drops }}</span></NuxtLink>
       <nav :aria-label="t('nav.main')">
-        <div v-for="g in groups" :key="g.title" class="group">
+        <div v-for="(g, i) in groups" :key="i" class="group">
           <p v-if="g.title">{{ t(g.title) }}</p>
           <template v-for="l in g.links" :key="l.to">
             <NuxtLink :to="l.to" :class="{ on: here(l.to) && !(l.to === '/' && category) }" :aria-current="here(l.to) ? 'page' : undefined">
@@ -120,7 +118,10 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
         </div>
       </div>
     </aside>
-    <div id="content"><NuxtPage /></div>
+    <div id="content">
+      <nav v-if="tabs" class="tabs" :aria-label="t('nav.section')"><NuxtLink v-for="s in tabs" :key="s.to" :to="s.to" :aria-current="route.path === s.to ? 'page' : undefined">{{ t(s.label) }}</NuxtLink></nav>
+      <NuxtPage />
+    </div>
     <div v-if="dragging && route.path !== '/files'" class="landing"><strong>{{ t("drop.anywhere") }}</strong></div>
     <SearchPalette v-if="palette" @close="palette = false" />
   </div>
@@ -142,12 +143,16 @@ kbd { margin-left: auto; font: inherit; font-size: 0.78rem; }
 .landing strong { padding: 1.6rem 2.4rem; border-radius: var(--r-l); background: var(--panel); border: 2px dashed var(--accent); font-size: 1.25rem; }
 .group { margin-bottom: 1rem; }
 .group p { margin: 0 0 0.25rem; padding: 0 0.7rem; font-size: 0.82rem; color: var(--rail-muted); }
-nav a, .foot a { position: relative; display: flex; align-items: center; gap: 0.65rem; padding: 0.45rem 0.7rem; border-radius: var(--r-b); color: var(--rail-text); }
-nav a:hover, .foot a:hover { background: var(--rail-hover); text-decoration: none; }
-nav a .num { margin-left: auto; color: var(--rail-muted); font-size: 0.84rem; }
-.sub { padding-block: 0.28rem; padding-left: 2.45rem; font-size: 0.92rem; color: var(--rail-muted); }
-nav a.on, .foot a.on { background: var(--rail-on); color: var(--rail-on-text); font-weight: 600; }
-nav a.on .num { color: inherit; opacity: 0.75; }
+#side nav a, .foot a { position: relative; display: flex; align-items: center; gap: 0.65rem; padding: 0.45rem 0.7rem; border-radius: var(--r-b); color: var(--rail-text); }
+#side nav a:hover, .foot a:hover { background: var(--rail-hover); text-decoration: none; }
+#side nav a .num { margin-left: auto; color: var(--rail-muted); font-size: 0.84rem; }
+#side nav a.sub { padding-block: 0.28rem; padding-left: 2.45rem; font-size: 0.92rem; color: var(--rail-muted); }
+#side nav a.on, .foot a.on { background: var(--rail-on); color: var(--rail-on-text); font-weight: 600; }
+#side nav a.on .num { color: inherit; opacity: 0.75; }
+.tabs { display: flex; gap: 1.4rem; padding: 1.2rem 2rem 0; overflow-x: auto; }
+.tabs a { padding: 0.3rem 0 0.45rem; border-bottom: 2px solid transparent; color: var(--muted); white-space: nowrap; }
+.tabs a:hover { color: var(--text); text-decoration: none; }
+.tabs a[aria-current] { color: var(--text); font-weight: 600; border-color: var(--accent); }
 .foot { margin-top: auto; padding-top: 0.8rem; }
 .tools { display: flex; align-items: center; margin-top: 0.3rem; }
 .tools button, .phone button { background: none; border: 0; color: var(--rail-muted); padding: 0.4rem 0.6rem; font-size: 0.9rem; }
@@ -162,6 +167,7 @@ nav a.on .num { color: inherit; opacity: 0.75; }
   .phone button { color: var(--text); padding: 0.6rem; }
   #side { position: fixed; z-index: 40; left: 0; top: 0; height: 100dvh; margin: 0; border-radius: 0 var(--rail-r) var(--rail-r) 0; width: min(18rem, 84vw); transform: translateX(-102%); visibility: hidden; transition: transform 0.18s ease-out, visibility 0.18s; }
   #side.open { transform: none; visibility: visible; }
+  .tabs { padding: 0.6rem 0.9rem 0; }
   .veil { position: fixed; inset: 0; z-index: 30; background: var(--veil); }
 }
 @media (prefers-reduced-motion: reduce) { #side { transition: none; } }
