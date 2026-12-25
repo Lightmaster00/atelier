@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.8.2 — December 25, 2026
+
+- Bulk corrections can gather the halves of one model: `{ "op": "gather", "path": "…", "from": "…" }`. What the first folder lacks joins it, compared byte for byte; what it already has goes to `_doublons`.
+- A numbered sorting folder (“02 - DC”) is no longer taken for a creator. Identifications made that way are undone at the first start.
+
 ## 0.8.1 — December 24, 2026
 
 - A model that is also inside a bigger bundle is no longer set aside as a copy, even when the bundle bears the name of its character or comes from the same collection.

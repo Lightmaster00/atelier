@@ -159,9 +159,9 @@ export function getTags(db: Database.Database, id: number): string[] {
 }
 
 export const UNKNOWN_CREATOR = "Inconnu"
-/** The creator, or null when the value only sorts: “Uncategorized” is a folder, nobody signs that. */
+/** The creator, or null when the value only sorts: “Uncategorized” or “02 - DC” is a folder, nobody signs that. */
 export const knownCreator = (creator: string | null | undefined): string | null =>
-  creator && !/^(uncategorized|unknown.*|inconnu|divers|misc|to identify|downloads?|none|n\/?a)$/i.test(creator.trim()) ? creator : null
+  creator && !/^(\d{1,3} - .*|uncategorized|unknown.*|inconnu|divers|misc|to identify|downloads?|none|n\/?a)$/i.test(creator.trim()) ? creator : null
 /** Filter value meaning “no value”. */
 export const NONE = "__none__"
 

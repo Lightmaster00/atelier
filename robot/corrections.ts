@@ -11,6 +11,7 @@ import { MESH_EXTS } from "./completeness"
 import { config } from "./config"
 import { applyIdentity, destination, moveFolder, pruneEmpty, undoMove } from "./identify"
 import { listFiles, scanOne } from "./inventory"
+import { handOver } from "./owner"
 import { readMeta, saveMeta } from "./meta"
 import { organizeModel, scanning } from "./organize"
 
@@ -23,11 +24,12 @@ import { organizeModel, scanning } from "./organize"
  *   { "op": "set", "path", "name"?, "creator"?, "license"?, "collection"? }
  *   { "op": "split", "path", "items"?: { "<sub-folder>": { "name"?, "license"? } | false } }
  *   { "op": "merge", "paths", "name", "creator"?, "license"? }
+ *   { "op": "gather", "path", "from", "sub"? }  the files of `from` that `path` lacks join it
  *   { "op": "duplicates" }
  *   { "op": "restore", "path": "<name>" }  brings back the copies set aside by <name>.json
  */
 interface Values { name?: string; creator?: string; license?: string; collection?: string }
-export interface Correction extends Values { op: string; path?: string; paths?: string[]; items?: Record<string, Values | false> }
+export interface Correction extends Values { op: string; path?: string; from?: string; sub?: string; paths?: string[]; items?: Record<string, Values | false> }
 interface Row { id: number; path: string; name: string; category: string; license: string | null; creator: string | null; collection: string | null; held: number; mesh_count: number; total_size: number }
 
 const COLUMNS = "id, path, name, category, license, creator, collection, held, mesh_count, total_size"
@@ -67,14 +69,15 @@ function split(db: Database.Database, m: Row, items: Record<string, Values | fal
     const v = items[e.name] ?? items[e.name.normalize("NFC")] ?? {}
     const from = path.join(m.path, e.name)
     if (v === false || !listFiles(from).some((f) => MESH_EXTS.has(f.ext))) continue
+    const by = v.creator ?? creator
     const raw = dropName(e.name.replace(/^\d{4}\s*-\s*/, ""))
     const license = v.license ?? (own || licenseIn(raw, licenses) || "Original")
     const name = v.name ?? cleanName(raw, { license, creator })
     if (!v.name && (saysNothing(name) || /^(bust|decals?|standard.*|print|sfw|nsfw|fdm|resin|extras?|bases?)$/i.test(name))) continue
-    const target = destination({ category: m.category, path: from }, { name: folderName(name), creator: creator || "Unknown Creator", license, collection: "Uncategorized" })
+    const target = destination({ category: m.category, path: from }, { name: folderName(name), creator: by || "Unknown Creator", license, collection: "Uncategorized" })
     moveFolder(from, target)
     const meta = readMeta(target) ?? { version: 1 as const, locks: {} }
-    saveMeta(target, { ...meta, license, creator: creator || UNKNOWN_CREATOR, web: { name, creator: creator || undefined, license, collection: "Uncategorized", original_name: e.name, by: "user", at: new Date().toISOString().slice(0, 10) } })
+    saveMeta(target, { ...meta, license, creator: by || UNKNOWN_CREATOR, web: { name, creator: by || undefined, license, collection: "Uncategorized", original_name: e.name, by: "user", at: new Date().toISOString().slice(0, 10) } })
     const id = scanOne(target)
     try { organizeModel(id, true) } catch { /* the names of its files wait for the next round */ }
     made.push(path.relative(rootDir(), target))
@@ -101,6 +104,55 @@ function merge(db: Database.Database, rows: Row[], v: Values & { name: string })
   scanOne(target)
   for (const m of rows) pruneEmpty(path.dirname(m.path), rootDir())
   return target
+}
+
+/**
+ * Two halves of one model: what the first one lacks joins it, compared byte for
+ * byte; what it already has is set aside. `sub`: only that folder of the source.
+ */
+function gather(db: Database.Database, target: Row, source: Row, sub = ""): { moved: Array<[string, string]>; already: number; aside: string | null } {
+  if (source.id === target.id) throw new Error("the same model twice")
+  const from = path.join(source.path, sub)
+  if (sub && (path.relative(source.path, from).startsWith("..") || !existsSync(from))) throw new Error("no such folder")
+  const theirs = listFiles(target.path), bySize = new Map<number, string[]>()
+  for (const f of theirs) bySize.get(f.size)?.push(f.rel) ?? bySize.set(f.size, [f.rel])
+  const taken = new Map<string, string>() // as a Windows or Mac client sees them
+  const take = (rel: string) => { const parts = rel.split(path.sep); for (let i = 1; i <= parts.length; i++) { const p = parts.slice(0, i).join(path.sep); if (!taken.has(key(p))) taken.set(key(p), p) } }
+  for (const f of theirs) take(f.rel)
+  const known = new Map<string, string>()
+  const print = (rel: string) => { let h = known.get(rel); if (!h) known.set(rel, h = content(path.join(target.path, rel))); return h }
+  const moved: Array<[string, string]> = []
+  let already = 0
+  for (const f of listFiles(from).sort((a, b) => a.rel.localeCompare(b.rel))) {
+    if (/^(model\.json|\.meta3d\.json)$/i.test(f.rel)) continue
+    const file = path.join(from, f.rel), rels = bySize.get(f.size) ?? []
+    if (rels.length) { const h = content(file); if (rels.some((r) => print(r) === h)) { already++; continue } }
+    let rel = f.rel
+    for (let n = 1; taken.has(key(rel)); n++) rel = path.join(n === 1 ? path.basename(source.path) : `${path.basename(source.path)} - ${n}`, f.rel)
+    // Same spelling as the folders already there.
+    const parent = taken.get(key(path.dirname(rel)))
+    if (parent) rel = path.join(parent, path.basename(rel))
+    const to = path.join(target.path, rel)
+    mkdirSync(path.dirname(to), { recursive: true })
+    renameSync(file, to)
+    take(rel)
+    bySize.get(f.size)?.push(rel) ?? bySize.set(f.size, [rel])
+    moved.push([path.join(sub, f.rel), rel])
+  }
+  handOver(target.path)
+  scanOne(target.path)
+  let aside: string | null = null
+  if (!sub) aside = setAside(db, source)
+  else {
+    if (listFiles(from).length) {
+      aside = path.join(path.dirname(rootDir()), "_doublons", path.relative(rootDir(), from))
+      for (let n = 2, base = aside; existsSync(aside); n++) aside = `${base} (${n})`
+      moveFolder(from, aside)
+    }
+    scanOne(source.path)
+  }
+  db.prepare("UPDATE models SET organized_at = NULL WHERE id = ?").run(target.id)
+  return { moved, already, aside }
 }
 
 /** Out of the library, never deleted. */
@@ -205,6 +257,23 @@ export async function setCopiesAside(db: Database.Database): Promise<Copy[]> {
   return out
 }
 
+/** Undoes a filing even when the organizer has moved the folder since. */
+function undoFiling(db: Database.Database, mv: { id: number; model_id: number; from_path: string; to_path: string }) {
+  const now = db.prepare("SELECT path FROM models WHERE id = ?").get(mv.model_id) as { path: string }
+  if (existsSync(mv.from_path) && mv.from_path !== now.path) throw new Error("its former place is taken")
+  if (now.path !== mv.to_path) {
+    moveFolder(now.path, mv.to_path)
+    db.prepare("UPDATE models SET path = ? WHERE id = ?").run(mv.to_path, mv.model_id)
+    pruneEmpty(path.dirname(now.path), rootDir())
+  }
+  undoMove(mv.id)
+  // Nobody said no: the robot may look again.
+  db.prepare("DELETE FROM identify_jobs WHERE model_id = ?").run(mv.model_id)
+  if (inLibrary(mv.from_path)) { scanOne(mv.from_path); return }
+  const [, license, creator, collection] = path.relative(path.resolve(config.identifyPath), mv.from_path).split(path.sep)
+  db.prepare("UPDATE models SET license = ?, creator = ?, collection = ? WHERE id = ?").run(license ?? null, knownCreator(creator) ?? UNKNOWN_CREATOR, collection ?? null, mv.model_id)
+}
+
 /** Brings back the copies of a report, last one first, and gives the ones that stayed their former name. */
 function restore(db: Database.Database, copies: Copy[]): { restored: number; errors: string[] } {
   const errors: string[] = []
@@ -221,18 +290,7 @@ function restore(db: Database.Database, copies: Copy[]): { restored: number; err
       restored++
       const mv = db.prepare("SELECT id, model_id, from_path, to_path FROM identify_moves WHERE to_path = ? AND by = 'user' AND undone_at IS NULL ORDER BY id DESC").get(c.note ?? "") as { id: number; model_id: number; from_path: string; to_path: string } | undefined
       if (!mv) continue
-      const now = db.prepare("SELECT path FROM models WHERE id = ?").get(mv.model_id) as { path: string }
-      if (now.path !== mv.to_path) { // the organizer went by
-        moveFolder(now.path, mv.to_path)
-        db.prepare("UPDATE models SET path = ? WHERE id = ?").run(mv.to_path, mv.model_id)
-      }
-      undoMove(mv.id)
-      db.prepare("DELETE FROM identify_jobs WHERE model_id = ?").run(mv.model_id)
-      if (inLibrary(mv.from_path)) scanOne(mv.from_path)
-      else {
-        const [, license, creator, collection] = path.relative(path.resolve(config.identifyPath), mv.from_path).split(path.sep)
-        db.prepare("UPDATE models SET license = ?, creator = ?, collection = ? WHERE id = ?").run(license ?? null, knownCreator(creator) ?? UNKNOWN_CREATOR, collection ?? null, mv.model_id)
-      }
+      undoFiling(db, mv)
     } catch (err) { errors.push(`${c.copy}: ${(err as Error).message}`) }
   }
   return { restored, errors }
@@ -240,17 +298,17 @@ function restore(db: Database.Database, copies: Copy[]): { restored: number; err
 
 /** Undoes the identifications that took a sorting folder (“Uncategorized”) for a creator. */
 export function undoFalseCreators(db: Database.Database): number {
-  const rows = db.prepare(`SELECT v.id, v.model_id FROM identify_moves v JOIN models m ON m.id = v.model_id
-    WHERE v.undone_at IS NULL AND v.by = 'robot' AND m.missing_since IS NULL AND LOWER(m.creator) = 'uncategorized' ORDER BY v.id DESC`).all() as Array<{ id: number; model_id: number }>
+  const wrong = (c?: string | null) => !!c && c !== UNKNOWN_CREATOR && !knownCreator(c)
+  const rows = db.prepare(`SELECT v.id, v.model_id, v.from_path, v.to_path, m.creator, m.path FROM identify_moves v JOIN models m ON m.id = v.model_id
+    WHERE v.undone_at IS NULL AND v.by = 'robot' AND m.missing_since IS NULL ORDER BY v.id DESC`).all() as Array<{ id: number; model_id: number; from_path: string; to_path: string; creator: string | null; path: string }>
   let n = 0
   for (const r of rows) {
     try {
-      undoMove(r.id)
-      // The robot was wrong, nobody said no: it may look again.
-      db.prepare("DELETE FROM identify_jobs WHERE model_id = ?").run(r.model_id)
-      db.prepare("UPDATE models SET creator = ? WHERE id = ?").run(UNKNOWN_CREATOR, r.model_id)
+      const web = readMeta(r.path)?.web
+      if (!wrong(r.creator) && !(web?.by === "robot" && wrong(web.creator))) continue
+      undoFiling(db, r)
       n++
-    } catch (err) { console.warn(`[robot] ${r.model_id}: ${(err as Error).message}`) }
+    } catch (err) { console.warn(`[robot] ${r.path}: ${(err as Error).message}`) }
   }
   for (const m of db.prepare("SELECT id, path FROM models WHERE missing_since IS NULL AND held = 0 AND LOWER(creator) = 'uncategorized'").all() as Array<{ id: number; path: string }>) {
     try { scanOne(m.path) } catch (err) { console.warn(`[robot] ${m.path}: ${(err as Error).message}`) }
@@ -291,6 +349,11 @@ async function run(): Promise<number> {
         else {
           const m = locate(db, c.path ?? "")
           if (c.op === "set") r.to = await set(db, m, c)
+          else if (c.op === "gather") {
+            const source = locate(db, c.from ?? "")
+            if (m.held || source.held) throw new Error("only for models of the library")
+            Object.assign(r, { from: c.from, ...gather(db, m, source, c.sub) })
+          }
           else if (c.op === "split") r.made = split(db, m, c.items)
           else throw new Error("unknown operation")
         }

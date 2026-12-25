@@ -256,7 +256,7 @@ function refreshNames(db: Database.Database) {
 }
 
 /** To raise when the naming rules change: every model is then checked again. */
-const RULES = "3"
+const RULES = "4"
 
 export async function organizeLoop() {
   // Corrections name folders: they go before anything that renames them.
