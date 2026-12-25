@@ -147,3 +147,37 @@ test("bringing back also gives the fuller one its former name", async () => {
   assert.deepEqual(r.errors, [])
   assert.deepEqual(state(), before)
 })
+
+test("two halves become one model, nothing is lost or overwritten", async () => {
+  const D = "figures/Star Wars/Gambody/Uncategorized/"
+  put(`${D}IG-11/FDM/a.stl`, body(200, 70_000)); put(`${D}IG-11/FDM/b.stl`, body(201, 70_001)); put(`${D}IG-11/photo.jpg`, "one")
+  put(`${D}IG-11 (2)/FDM/a.stl`, body(200, 70_000)); put(`${D}IG-11 (2)/FDM/b.stl`, body(202, 70_001)); put(`${D}IG-11 (2)/fdm/c.stl`, body(203, 70_002)); put(`${D}IG-11 (2)/photo.jpg`, "two")
+  put(`${D}IG-11 (2)/Other/x.stl`, body(204, 70_003)); put(`${D}Box/y.stl`, body(205, 70_004))
+  await scanLibrary()
+  const r = await correct([
+    { op: "gather", path: `${D}Box`, from: `${D}IG-11 (2)`, sub: "Other" },
+    { op: "gather", path: `${D}Box`, from: `${D}IG-11 (2)`, sub: "../IG-11" },
+    { op: "gather", path: `${D}IG-11`, from: `${D}IG-11 (2)` },
+  ])
+  assert.equal(r[0].error, undefined); assert.ok(r[1].error); assert.equal(r[2].error, undefined)
+  const has = (f: string) => existsSync(path.join(root, D, f))
+  assert.ok(has("Box/x.stl") && has("IG-11/FDM/c.stl") && has("IG-11/IG-11 (2)/FDM/b.stl") && has("IG-11/IG-11 (2)/photo.jpg"))
+  assert.equal(readFileSync(path.join(root, D, "IG-11/photo.jpg"), "utf8"), "one")
+  assert.equal(r[2].already, 1)
+  assert.ok(existsSync(path.join(base, "_doublons", D, "IG-11 (2)/FDM/a.stl")))
+  assert.equal(at(`${D}IG-11`).mesh_count, 4)
+  assert.equal(at(`${D}IG-11 (2)`), undefined)
+})
+
+test("a numbered sorting folder is no creator, even after the organizer went by", async () => {
+  const { applyIdentity } = await import("../robot/identify")
+  put("figures/DC Comics/Unknown Creator/02 - DC/Lobo/l.stl", body(210), waiting); await scanLibrary()
+  const id = (getDb().prepare("SELECT id FROM models WHERE name = 'Lobo'").get() as any).id
+  const { target } = await applyIdentity(id, { name: "Lobo", creator: "Someone", license: "DC Comics", collection: "Uncategorized" }, null, "robot")
+  const later = path.join(root, "figures/DC Comics/02 - DC/Uncategorized/Lobo")
+  mkdirSync(path.dirname(later), { recursive: true }); (await import("node:fs")).renameSync(target, later)
+  getDb().prepare("UPDATE models SET path = ?, creator = '02 - DC' WHERE id = ?").run(later, id)
+  assert.equal(undoFalseCreators(getDb()), 1)
+  const m = getDb().prepare("SELECT * FROM models WHERE id = ?").get(id) as any
+  assert.deepEqual([m.held, m.creator, m.path], [1, "Inconnu", path.join(waiting, "figures/DC Comics/Unknown Creator/02 - DC/Lobo")])
+})
