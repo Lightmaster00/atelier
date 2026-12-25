@@ -1,6 +1,6 @@
 {
   "name": "atelier",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "type": "module",
   "private": true,
   "scripts": {
@@ -9,7 +9,8 @@
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "robot": "tsx robot/index.ts",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "check": "nuxt typecheck 2>&1 | node tests/missing-names.mjs"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^5.3.2",
@@ -26,7 +27,9 @@
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
-    "@types/qrcode": "^1.5.6"
+    "@types/qrcode": "^1.5.6",
+    "typescript": "^6.0.3",
+    "vue-tsc": "^3.4.4"
   },
   "overrides": {
     "tar": "^8.1.10",

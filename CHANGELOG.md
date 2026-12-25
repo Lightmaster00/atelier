@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.8.3 — December 25, 2026
+
+- **“To print” opens again.** The page crashed on every visit since a rename, and stayed empty. A new check stops this kind of error before publishing.
+- **Shorter menu:** five entries instead of nine. Materials, printers and history share one page with tabs; so do “To identify”, “To clean up” and “Organize”.
+- The library opens even when no printer has been added.
+- If the robot stops, it starts again by itself. It used to stay off until the container was restarted.
+
 ## 0.8.2 — December 25, 2026
 
 - Bulk corrections can gather the halves of one model: `{ "op": "gather", "path": "…", "from": "…" }`. What the first folder lacks joins it, compared byte for byte; what it already has goes to `_doublons`.

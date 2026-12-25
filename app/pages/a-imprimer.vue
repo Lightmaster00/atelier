@@ -11,8 +11,8 @@ const loaded = ref(false)
 const { refresh } = useOverview()
 
 async function load() {
-  items.value = await $fetch<QueueItem[]>("/api/print-queue")
-  loaded.value = true
+  try { items.value = await $fetch<QueueItem[]>("/api/print-queue"); loaded.value = true }
+  catch (err: any) { message.value = t("common.failed", { msg: err.statusMessage ?? err.message }) }
 }
 onMounted(load)
 

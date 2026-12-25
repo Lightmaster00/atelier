@@ -1,5 +1,5 @@
 // French dictionary — optional translation; every key of en.ts must exist here.
-export default {
+const fr = {
   // Commun
   "common.loading": "Chargement…",
   "common.save": "Enregistrer",
@@ -320,6 +320,7 @@ export default {
 
   // 0.3: assembled view, choosing, navigation
   "nav.main": "Menu principal",
+  "nav.section": "Pages de cette partie",
   "nav.choose": "Choisir",
   "nav.prints": "Impressions",
   "nav.workshop": "Matériel",
@@ -549,5 +550,7 @@ export default {
   "organize.moreFiles": "et {n} autres fichiers",
   "organize.older": "Voir les précédents",
 } as const
+
+export default fr
 
 export type FrKey = keyof typeof fr

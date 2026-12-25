@@ -322,6 +322,7 @@ const en: Record<FrKey, string> = {
 
   // 0.3: assembled view, choosing, navigation
   "nav.main": "Main menu",
+  "nav.section": "Pages in this section",
   "nav.choose": "Choose",
   "nav.prints": "Prints",
   "nav.workshop": "Workshop",

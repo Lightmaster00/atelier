@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - name: Unit tests
         run: npm test
+      - name: Nothing used without being defined
+        run: npm run check
       - name: Dependencies without known vulnerabilities
         run: npm audit --audit-level=moderate
       - name: Build
