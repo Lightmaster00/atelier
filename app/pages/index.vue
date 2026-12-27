@@ -14,7 +14,7 @@ const route = useRoute()
 const router = useRouter()
 
 // Filters live in the address: the back button and shared links keep them.
-const KEYS = ["q", "category", "license", "creator", "collection", "type", "completeness", "tag", "sort", "nsfw", "view"] as const
+const KEYS = ["q", "category", "license", "creator", "collection", "type", "completeness", "tag", "universe", "sort", "nsfw", "view"] as const
 const filters = reactive(Object.fromEntries(KEYS.map((k) => [k, typeof route.query[k] === "string" ? route.query[k] : ""])) as Record<(typeof KEYS)[number], string>)
 
 const models = ref<ModelRow[]>([])
@@ -26,7 +26,7 @@ let request = 0
 
 function params(): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const k of KEYS) if (filters[k] && k !== "view") out[k] = filters[k]
+  for (const k of KEYS) if (filters[k] && k !== "view" && !(k === "sort" && filters[k] === "name")) out[k] = filters[k]
   if (filters.nsfw !== "show") out.nsfw = "hide"
   return out
 }
@@ -51,7 +51,7 @@ async function load(more = false) {
 const loadFacets = async () => { facets.value = await $fetch<Facets>("/api/facets").catch(() => null) }
 
 function clearFilters() {
-  for (const k of KEYS) if (!["sort", "nsfw", "category"].includes(k)) filters[k] = ""
+  for (const k of KEYS) if (!["sort", "nsfw", "category", "universe"].includes(k)) filters[k] = ""
 }
 
 let debounce: ReturnType<typeof setTimeout>
@@ -71,7 +71,7 @@ watch(() => route.query, (q) => {
 onBeforeUnmount(() => clearTimeout(debounce))
 const shortlist = useShortlist()
 const showFilters = ref(false)
-const active = computed(() => KEYS.filter((k) => filters[k] && !["q", "sort", "nsfw", "view", "category"].includes(k)))
+const active = computed(() => KEYS.filter((k) => filters[k] && !["q", "sort", "nsfw", "view", "category", "universe"].includes(k)))
 function label(k: (typeof KEYS)[number]) {
   const v = filters[k]
   if (v === NONE) return t(k === "license" ? "index.noLicense" : k === "creator" ? "browse.unknownCreator" : "index.noTag")
@@ -83,7 +83,14 @@ function label(k: (typeof KEYS)[number]) {
 const selecting = ref(false)
 const browsing = computed(() => filters.view !== "all" && !selecting.value && !filters.q && !active.value.length)
 const { nobody, categoryName } = useLibraryNames()
-const views = computed(() => [["", t("browse.byLicense")], ["creators", t("browse.byCreator")], ["all", t("browse.everything")]] as const)
+const { counts } = useOverview()
+const views = computed(() => [["", t("browse.licenses")], ["creators", t("browse.creators")], ["all", t("browse.models")]] as const)
+const FAMILIES = ["comics", "games", "anime", "screen", "tabletop", "myths", "original", "other"]
+/** Where we are: the license, else the creator, else the whole library. */
+const place = computed<"license" | "creator" | "collection" | null>(() => (filters.license && filters.license !== "Original" ? "license" : filters.creator ? "creator" : filters.license ? "license" : null))
+const extra = computed(() => active.value.filter((k) => k !== place.value))
+const hiddenFilters = computed(() => active.value.filter((k) => k === "tag" || k === "completeness" || k === "type").length)
+function leavePlace() { for (const k of extra.value) filters[k] = "" }
 function show(patch: Partial<Record<(typeof KEYS)[number], string>>) {
   clearFilters()
   Object.assign(filters, patch)
@@ -93,13 +100,10 @@ function show(patch: Partial<Record<(typeof KEYS)[number], string>>) {
 interface Folder { value: string; label: string | null; count: number }
 const collections = ref<Folder[]>([])
 const neighbours = ref<Folder[]>([])
-const allCollections = ref(false)
-const allNeighbours = ref(false)
 const neighbourKey = computed(() => (filters.license && filters.license !== "Original" ? "creator" : "license"))
 let asked = 0
 async function loadCollections() {
   const mine = ++asked
-  allCollections.value = allNeighbours.value = false
   if (browsing.value || !(filters.license || filters.creator)) { collections.value = neighbours.value = []; return }
   const groups = (by: string, without: string[]) => {
     const query = Object.fromEntries(Object.entries(params()).filter(([k]) => !["sort", ...without].includes(k)))
@@ -113,12 +117,9 @@ async function loadCollections() {
   collections.value = named.length > 1 && sum(named) >= sum(inside) * 0.3 ? named : []
   neighbours.value = filters.license === "Original" || around.length < 2 ? [] : around.map((g) => ({ ...g, label: g.value && !nobody(g.value) ? g.value : t(neighbourKey.value === "creator" ? "browse.unknownCreator" : "browse.noLicense") }))
 }
-function pick(key: "creator" | "license" | "collection", value: string) {
-  const v = value || NONE
-  filters[key] = filters[key] === v ? "" : v
-}
 const subtitle = (m: ModelRow) => [filters.license ? null : m.license, filters.creator || nobody(m.creator) ? null : m.creator].filter(Boolean).join(", ")
-const title = computed(() => (filters.q ? "" : label(filters.license && filters.license !== "Original" ? "license" : filters.creator ? "creator" : "license")))
+const title = computed(() => (!place.value ? (filters.category ? categoryName(filters.category) : t("browse.library")) : filters[place.value] === "Original" ? t("universe.original") : label(place.value)))
+const everything = computed(() => (filters.category ? counts.value?.categories.find((c) => c.value === filters.category)?.count : counts.value?.models) ?? 0)
 const refresh = () => (browsing.value ? undefined : Promise.all([load(), loadCollections()]))
 watch(browsing, (b) => { if (!b && !models.value.length) load() })
 onMounted(() => Promise.all([loadFacets(), refresh(), shortlist.load()]))
@@ -192,60 +193,46 @@ async function applyBulk() {
 
 <template>
   <main :class="{ peeking: peek !== null && !browsing }">
-    <header class="top">
+    <header class="pagehead">
       <div>
-        <NuxtLink v-if="active.length || filters.q" class="up" :to="{ path: '/', query: filters.category ? { category: filters.category } : {} }"><AppIcon name="back" :size="15" />{{ filters.category ? categoryName(filters.category) : t("browse.library") }}</NuxtLink>
-        <h1>{{ filters.q ? t("list.results", { q: filters.q }) : active.length ? title : filters.category ? categoryName(filters.category) : t("browse.library") }}</h1>
+        <NuxtLink v-if="place" class="up" :to="{ path: '/', query: filters.category ? { category: filters.category } : {} }"><AppIcon name="back" :size="15" />{{ filters.category ? categoryName(filters.category) : t("browse.library") }}</NuxtLink>
+        <h1>{{ title }}</h1>
+        <p class="count num" aria-live="polite">{{ browsing ? t("common.models", { n: everything.toLocaleString() }) : loading && !models.length ? t("common.loading") : t("common.models", { n: total.toLocaleString() }) }}</p>
       </div>
-      <input v-model="filters.q" type="search" class="seek" :aria-label="t('index.searchPlaceholder')" :placeholder="active.length ? t('list.searchIn', { name: title }) : t('list.search')" />
+      <input v-model="filters.q" type="search" class="search" :aria-label="t('index.searchPlaceholder')" :placeholder="place ? t('list.searchIn', { name: title }) : t('list.search')" />
     </header>
 
-    <LibraryBench v-if="browsing && !filters.category && !filters.view" :nsfw="filters.nsfw === 'show'" />
-
-    <div v-if="!filters.q && !active.length" class="line">
-      <span class="seg" role="group" :aria-label="t('browse.view')">
+    <div class="toolbar">
+      <span v-if="!place && !filters.q" class="seg" role="group" :aria-label="t('browse.view')">
         <button v-for="[v, name] in views" :key="v" :aria-pressed="filters.view === v" @click="show({ view: v })">{{ name }}</button>
       </span>
-      <label v-if="browsing && facets?.nsfw" class="end small muted check">
-        <input type="checkbox" :checked="filters.nsfw === 'show'" @change="filters.nsfw = filters.nsfw === 'show' ? '' : 'show'" />{{ t("index.showNsfw", { n: facets.nsfw }) }}
-      </label>
-    </div>
-
-    <LibraryFolders v-if="browsing" :by="filters.view === 'creators' ? 'creator' : 'license'" :category="filters.category" :nsfw="filters.nsfw === 'show'" />
-
-    <template v-else>
-      <div v-if="neighbours.length" class="chips" role="group" :aria-label="t(`filter.${neighbourKey}`)">
-        <button v-for="c in allNeighbours ? neighbours : neighbours.slice(0, 12)" :key="c.value" :aria-pressed="filters[neighbourKey] === (c.value || NONE)" @click="pick(neighbourKey, c.value)">{{ c.label }} <span class="num">{{ c.count }}</span></button>
-        <button v-if="neighbours.length > 12" class="ghost" @click="allNeighbours = !allNeighbours">{{ allNeighbours ? t("browse.showLess") : t("browse.showAll", { n: neighbours.length }) }}</button>
-      </div>
-      <div v-if="collections.length" class="chips" role="group" :aria-label="t('browse.collections')">
-        <button v-for="c in allCollections ? collections : collections.slice(0, 12)" :key="c.value" :aria-pressed="filters.collection === c.value" @click="pick('collection', c.value)">{{ c.label }} <span class="num">{{ c.count }}</span></button>
-        <button v-if="collections.length > 12" class="ghost" @click="allCollections = !allCollections">{{ allCollections ? t("browse.showLess") : t("browse.showAll", { n: collections.length }) }}</button>
-      </div>
-
-      <div class="line bar">
-        <strong aria-live="polite" class="num">{{ loading && !models.length ? t("common.loading") : t("common.models", { n: total.toLocaleString() }) }}</strong>
-        <button :aria-expanded="showFilters" @click="showFilters = !showFilters">{{ t("index.filters") }}<template v-if="active.length"> ({{ active.length }})</template></button>
-        <button v-for="k in active" :key="k" class="on" :aria-label="t('index.removeFilter', { name: label(k) })" @click="filters[k] = ''">{{ label(k) }} <AppIcon name="close" :size="13" /></button>
-        <span class="end">
+      <select v-if="!place" v-model="filters.universe" :class="{ set: filters.universe }" :aria-label="t('browse.family')"><option value="">{{ t("browse.everyFamily") }}</option><option v-for="f in FAMILIES" :key="f" :value="f">{{ t(`universe.${f}`) }}</option></select>
+      <template v-if="!browsing">
+        <select v-if="place && neighbours.length" v-model="filters[neighbourKey]" :class="{ set: filters[neighbourKey] }" :aria-label="t(`filter.${neighbourKey}`)"><option value="">{{ t(neighbourKey === "creator" ? "index.allCreators" : "index.allLicenses") }}</option><option v-for="c in neighbours" :key="c.value" :value="c.value || NONE">{{ c.label }} ({{ c.count }})</option></select>
+        <select v-if="place && collections.length" v-model="filters.collection" :class="{ set: filters.collection }" :aria-label="t('browse.collections')"><option value="">{{ t("browse.allCollections") }}</option><option v-for="c in collections" :key="c.value" :value="c.value">{{ c.label }} ({{ c.count }})</option></select>
+        <button :aria-expanded="showFilters" @click="showFilters = !showFilters">{{ t("index.filters") }}<template v-if="hiddenFilters"> ({{ hiddenFilters }})</template></button>
+        <button v-if="extra.length" class="ghost" @click="leavePlace">{{ t("index.reset") }}</button>
+      </template>
+      <span class="end">
+        <button v-if="facets?.nsfw" class="ghost" :class="{ on: filters.nsfw === 'show' }" :aria-pressed="filters.nsfw === 'show'" :title="t('index.showNsfw', { n: facets.nsfw })" @click="filters.nsfw = filters.nsfw === 'show' ? '' : 'show'">NSFW</button>
+        <select v-if="browsing" v-model="filters.sort" :aria-label="t('index.sort')"><option value="">{{ t("browse.fullest") }}</option><option value="name">{{ t("index.sortName") }}</option></select>
+        <template v-else>
           <select v-model="filters.sort" :aria-label="t('index.sort')">
             <option value="">{{ t("index.sortName") }}</option>
             <option v-for="s in ['recent', 'license', 'creator', 'size']" :key="s" :value="s">{{ t(`index.sort.${s}`) }}</option>
           </select>
-          <span class="seg" role="group" :aria-label="t('list.look')">
+          <span class="seg looks" role="group" :aria-label="t('list.look')">
             <button v-for="[l, icon] in LOOKS" :key="l" :aria-pressed="look === l" :aria-label="t(`list.look.${l}`)" :title="t(`list.look.${l}`)" @click="look = l"><AppIcon :name="icon" /></button>
           </span>
           <button @click="selecting ? stopSelecting() : (selecting = true)">{{ selecting ? t("common.cancel") : t("bulk.select") }}</button>
-        </span>
-      </div>
+        </template>
+      </span>
+    </div>
 
+    <LibraryFolders v-if="browsing" :by="filters.view === 'creators' ? 'creator' : 'license'" :category="filters.category" :universe="filters.universe" :nsfw="filters.nsfw === 'show'" :alpha="filters.sort === 'name'" />
+
+    <template v-else>
       <form v-if="showFilters" class="panel filters" @submit.prevent>
-        <label>{{ t("filter.license") }}
-          <select v-model="filters.license"><option value="">{{ t("filter.any") }}</option><option :value="NONE">{{ t("index.noLicense") }}</option><option v-for="f in facets?.licenses" :key="f.value" :value="f.value">{{ f.value }} ({{ f.count }})</option></select>
-        </label>
-        <label>{{ t("filter.creator") }}
-          <select v-model="filters.creator"><option value="">{{ t("filter.any") }}</option><option v-for="f in facets?.creators" :key="f.value" :value="f.value">{{ nobody(f.value) ? t("browse.unknownCreator") : f.value }} ({{ f.count }})</option></select>
-        </label>
         <label>{{ t("filter.type") }}
           <select v-model="filters.type"><option value="">{{ t("filter.any") }}</option><option v-for="f in facets?.types" :key="f.value" :value="f.value">{{ tType(f.value) }} ({{ f.count }})</option></select>
         </label>
@@ -255,7 +242,6 @@ async function applyBulk() {
         <label>{{ t("filter.completeness") }}
           <select v-model="filters.completeness"><option value="">{{ t("filter.any") }}</option><option v-for="f in facets?.completions" :key="f.value" :value="f.value">{{ tCompleteness(f.value) }} ({{ f.count }})</option></select>
         </label>
-        <label v-if="facets?.nsfw" class="check"><input type="checkbox" :checked="filters.nsfw === 'show'" @change="filters.nsfw = filters.nsfw === 'show' ? '' : 'show'" />{{ t("index.showNsfw", { n: facets.nsfw }) }}</label>
       </form>
 
       <p v-if="error" class="panel bad">{{ error }}</p>
@@ -281,7 +267,7 @@ async function applyBulk() {
         <datalist id="known-types"><option v-for="f in facets?.types" :key="f.value" :value="f.value" /></datalist>
       </form>
 
-      <div v-if="!loading && !error && models.length === 0" class="blank"><strong>{{ active.length || filters.q ? t("index.noMatch") : t("index.empty") }}</strong><button v-if="active.length || filters.q" @click="clearFilters">{{ t("index.reset") }}</button></div>
+      <div v-if="!loading && !error && models.length === 0" class="blank"><strong>{{ active.length || filters.q ? t("index.noMatch") : t("index.empty") }}</strong><button v-if="active.length || filters.q" @click="filters.q = ''; leavePlace()">{{ t("index.reset") }}</button></div>
 
       <div class="split">
         <div>
@@ -309,28 +295,12 @@ async function applyBulk() {
 </template>
 
 <style scoped>
-.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem 2rem; margin-bottom: 1.3rem; flex-wrap: wrap; }
-.top h1 { margin: 0; }
-.top > div { min-width: 0; }
-.up { display: inline-flex; align-items: center; gap: 0.2rem; margin: 0 0 0.25rem -0.2rem; color: var(--muted); }
-.seek { width: min(26rem, 100%); padding: 0.6rem 0.9rem; }
-.line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 1.1rem; }
-.end { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-.bar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 0.55rem 0; margin-bottom: 0.7rem; }
-.bar strong { margin-right: 0.4rem; }
-.bar .on { display: inline-flex; align-items: center; gap: 0.4rem; background: var(--accent-soft); border-color: transparent; }
-.bar .seg button { padding: 0.36rem 0.5rem; }
-.check { display: flex; gap: 0.45rem; align-items: center; }
-.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.7rem; }
-.chips button { padding: 0.24rem 0.6rem; font-size: 0.9rem; background: var(--panel); border-color: transparent; }
-.chips button.ghost { background: none; }
-.chips .num { color: var(--muted); }
-.chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.chips button[aria-pressed="true"] .num { color: inherit; opacity: 0.8; }
+.up { display: inline-flex; align-items: center; gap: 0.2rem; margin: 0 0 0.2rem -0.2rem; color: var(--muted); }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.looks button { padding: 0.36rem 0.5rem; }
 .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.9rem; align-items: end; }
-.filters label:not(.check) { display: grid; gap: 0.25rem; font-size: 0.86rem; color: var(--muted); }
-.filters .check { padding-bottom: 0.5rem; }
-.bulk { position: sticky; top: 3.4rem; z-index: 5; }
+.filters label { display: grid; gap: 0.25rem; font-size: 0.86rem; color: var(--muted); }
+.bulk { position: sticky; top: 0.6rem; z-index: 5; }
 .bulk .line { margin-bottom: 0.6rem; }
 .fields { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .fields input { flex: 1; min-width: 150px; }
@@ -348,8 +318,6 @@ async function applyBulk() {
 .more { text-align: center; margin-top: 1.6rem; }
 @media (max-width: 1179px) { .peeking .split { grid-template-columns: minmax(0, 1fr); } .peek { display: none; } }
 @media (max-width: 900px) {
-  .end { margin-left: 0; width: 100%; }
-  .bar { position: static; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.7rem; }
   .cards.dense { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .rows th:nth-child(n+3), .rows td:nth-child(n+3):not(:nth-child(3)) { display: none; }

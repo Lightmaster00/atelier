@@ -16,6 +16,8 @@ export function useI18n() {
   function t(key: string, params?: Record<string, string | number>): string {
     let s = dicts[locale.value][key] ?? dicts.en[key] ?? key
     if (params) for (const [k, v] of Object.entries(params)) s = s.replaceAll(`{${k}}`, String(v))
+    // “{n} modèle(s)” reads “1 modèle” or “12 modèles”.
+    if (params?.n !== undefined) { const n = Number(String(params.n).replace(/\D/g, "")); s = s.replace(/\(s\)/g, n > 1 || (n === 0 && locale.value === "en") ? "s" : "") }
     return s
   }
 

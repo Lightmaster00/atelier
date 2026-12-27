@@ -181,3 +181,30 @@ test("a numbered sorting folder is no creator, even after the organizer went by"
   const m = getDb().prepare("SELECT * FROM models WHERE id = ?").get(id) as any
   assert.deepEqual([m.held, m.creator, m.path], [1, "Inconnu", path.join(waiting, "figures/DC Comics/Unknown Creator/02 - DC/Lobo")])
 })
+
+test("a heap of several creators is taken apart, a twin part names the creator", async () => {
+  const { separateHeap } = await import("../robot/corrections")
+  const { creatorFromTwin } = await import("../robot/identify")
+  const H = "figures/Spawn/Unknown Creator/Games/Spawn"
+  put("figures/Spawn/Sanix3D/Uncategorized/Violator/v.stl", body(300, 700_000)); put("figures/Spawn/Do3D/Uncategorized/Mask/m.stl", body(301))
+  put(`${H}/Spawn Sanix3D/s.stl`, body(302), waiting); put(`${H}/Spawn by Do3D/d.stl`, body(303), waiting); put(`${H}/Angela STL/a.stl`, body(304), waiting)
+  put("figures/Spawn/Unknown Creator/Games/Demon/x.stl", body(300, 700_000), waiting)
+  await scanLibrary()
+  const row = (name: string) => getDb().prepare("SELECT * FROM models WHERE name = ? AND held = 1 AND missing_since IS NULL").get(name) as any
+  assert.equal(creatorFromTwin(getDb(), row("Demon")), "Sanix3D")
+  assert.equal(creatorFromTwin(getDb(), row("Spawn")), null)
+  const id = row("Spawn").id
+  assert.equal(separateHeap(getDb(), id).length, 2)
+  assert.ok(existsSync(path.join(waiting, H, "Angela STL/a.stl")))
+  assert.equal((getDb().prepare("SELECT mesh_count FROM models WHERE id = ?").get(id) as any).mesh_count, 1)
+  assert.deepEqual(getDb().prepare("SELECT creator FROM models WHERE license = 'Spawn' AND name LIKE 'Spawn%' AND held = 0 ORDER BY creator").all().map((r: any) => r.creator), ["Do3D", "Sanix3D"])
+})
+
+test("a model without a known creator can be filed", async () => {
+  const { applyIdentity } = await import("../robot/identify")
+  put("figures/Genshin Impact/Unknown Creator/Garage Kits/Eula/e.stl", body(320), waiting); await scanLibrary()
+  const id = (getDb().prepare("SELECT id FROM models WHERE name = 'Eula'").get() as any).id
+  await applyIdentity(id, { name: "Eula", creator: "", license: "Genshin Impact", collection: "Uncategorized" }, null, "user")
+  const m = at("figures/Genshin Impact/Unknown Creator/Uncategorized/Eula")
+  assert.deepEqual([m.held, m.creator], [0, "Inconnu"])
+})

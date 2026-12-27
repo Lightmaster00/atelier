@@ -111,27 +111,37 @@ async function importSpoolman() {
 
 <template>
   <main v-if="settings">
-    <h1>{{ t("settings.title") }}</h1>
+    <header class="pagehead"><h1>{{ t("settings.title") }}</h1></header>
 
-    <div class="panel">
-      <h2 style="margin-top: 0">{{ t("settings.generalTitle") }}</h2>
+    <section class="part">
+      <h2>{{ t("settings.generalTitle") }}</h2>
+      <div class="panel">
       <div style="display: flex; gap: 1rem; flex-wrap: wrap">
         <label>{{ t("settings.kwhPrice") }}<br /><input v-model="settings.kwh_price" type="number" step="0.01" style="width: 120px" /></label>
         <label>{{ t("settings.resinMargin") }}<br /><input v-model="settings.resin_margin" type="number" step="0.05" style="width: 120px" /></label>
         <label>{{ t("settings.dryDays") }}<br /><input v-model="settings.dry_days" type="number" style="width: 120px" /></label>
       </div>
       <button class="primary" style="margin-top: 0.8rem" @click="saveSettings">{{ t("common.save") }}</button>
-    </div>
+      </div>
+    </section>
 
-    <div class="panel">
-      <h2 style="margin-top: 0">{{ t("settings.libraryTitle") }}</h2>
+    <section class="part">
+      <h2>{{ t("settings.libraryTitle") }}</h2>
+      <div class="panel">
       <p class="small muted">{{ t("settings.libraryHint") }}</p>
       <button :disabled="scanning" @click="runScan">{{ scanning ? t("settings.scanning") : t("settings.scanBtn") }}</button>
       <span v-if="scanMessage" class="small" style="margin-left: 0.8rem">{{ scanMessage }}</span>
-    </div>
+      </div>
+    </section>
 
-    <div class="panel">
-      <h2 style="margin-top: 0">{{ t("settings.spoolmanTitle") }}</h2>
+    <section id="robot" class="part">
+      <h2>{{ t("identify.settingsTitle") }}</h2>
+      <div class="panel"><RobotSettings /></div>
+    </section>
+
+    <section class="part">
+      <h2>{{ t("settings.spoolmanTitle") }}</h2>
+      <div class="panel">
       <p class="small muted">{{ t("settings.spoolmanHint") }}</p>
       <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
         <input v-model="spoolmanUrl" placeholder="http://nas:8000" style="flex: 1; min-width: 220px" />
@@ -142,10 +152,12 @@ async function importSpoolman() {
         <input type="file" accept=".csv,.json,text/csv,application/json" @change="importSpoolmanFile($event)" />
       </div>
       <span v-if="spoolmanMessage" class="small">{{ spoolmanMessage }}</span>
-    </div>
+      </div>
+    </section>
 
-    <div v-if="me?.role === 'admin'" class="panel">
-      <h2 style="margin-top: 0">{{ t("settings.tokensTitle") }}</h2>
+    <section v-if="me?.role === 'admin'" class="part">
+      <h2>{{ t("settings.tokensTitle") }}</h2>
+      <div class="panel">
       <p class="small muted">{{ t("settings.tokensHint") }}</p>
       <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
         <input v-model="tokenName" :placeholder="t('settings.deviceNamePlaceholder')" />
@@ -155,10 +167,12 @@ async function importSpoolman() {
         {{ t("settings.tokenCopy") }} <code>{{ newToken }}</code>
       </p>
       <p v-if="tokenMessage" class="small">{{ tokenMessage }}</p>
-    </div>
+      </div>
+    </section>
 
-    <div v-if="me?.role === 'admin'" class="panel">
-      <h2 style="margin-top: 0">{{ t("settings.accountsTitle") }}</h2>
+    <section v-if="me?.role === 'admin'" class="part">
+      <h2>{{ t("settings.accountsTitle") }}</h2>
+      <div class="panel">
       <table v-if="users.length">
         <thead><tr><th>{{ t("settings.thUsername") }}</th><th>{{ t("settings.thRole") }}</th><th>{{ t("settings.thCreatedAt") }}</th><th></th></tr></thead>
         <tbody>
@@ -180,12 +194,22 @@ async function importSpoolman() {
         <button @click="addUser">{{ t("settings.createBtn") }}</button>
       </div>
       <p v-if="userMessage" class="small">{{ userMessage }}</p>
-    </div>
+      </div>
+    </section>
 
-    <div class="panel muted small">
+    <div class="muted small">
       {{ t("settings.envNoteBefore") }}
       (<code>ATELIER_LIBRARY_PATH</code>, <code>ATELIER_ARRIVEE_PATH</code>, <code>ATELIER_APPDATA</code>) {{ t("settings.envNoteAfter") }}
     </div>
   </main>
   <main v-else><p style="padding: 2rem">{{ t("common.loading") }}</p></main>
 </template>
+
+<style scoped>
+main { max-width: 68rem; }
+.part { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 0.5rem 2rem; margin-bottom: 1.2rem; scroll-margin-top: 1rem; }
+.part h2 { margin: 1.1rem 0 0; font-size: 1.05rem; }
+.part .panel { margin: 0; }
+.panel > p:first-child { margin-top: 0; }
+@media (max-width: 900px) { .part { grid-template-columns: minmax(0, 1fr); } .part h2 { margin-top: 0.4rem; } }
+</style>

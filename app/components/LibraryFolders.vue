@@ -1,83 +1,57 @@
 <script setup lang="ts">
-/** Entrance of the library: licenses sorted by family, or creators. Original creations are sorted by creator. */
+/** Entrance of the library: one wall of licenses, or of creators, the fullest first. */
 interface Group { value: string; label: string | null; count: number; universe: string; cover: string | null; drawing: string | null }
-const props = defineProps<{ by: "license" | "creator"; category: string; nsfw: boolean }>()
+const props = defineProps<{ by: "license" | "creator"; category: string; universe: string; nsfw: boolean; alpha: boolean }>()
 const { t } = useI18n()
+const { nobody } = useLibraryNames()
 const NONE = "__none__"
-const FIRST = 12
-const FAMILIES = ["comics", "games", "anime", "screen", "tabletop", "myths", "other"]
+const PAGE = 48
 
-const main = ref<Group[]>([])
-const originals = ref<Group[]>([])
+const all = ref<Group[]>([])
 const loading = ref(true)
 const error = ref("")
-const open = ref<Set<string>>(new Set())
+const shown = ref(PAGE)
 let request = 0
-
 async function load() {
   const mine = ++request
   loading.value = true
   error.value = ""
-  const filter = { ...(props.category ? { category: props.category } : {}), nsfw: props.nsfw ? "show" : "hide" }
-  const get = (query: Record<string, string>) => $fetch<{ categories: Array<{ value: string; count: number }>; groups: Group[] }>("/api/browse", { query: { ...filter, ...query } })
   try {
-    const [a, b] = await Promise.all([get({ by: props.by }), props.by === "license" ? get({ by: "creator", license: "Original" }) : null])
-    if (mine !== request) return
-    main.value = a.groups
-    originals.value = b?.groups ?? []
+    const query = { by: props.by, nsfw: props.nsfw ? "show" : "hide", ...(props.category ? { category: props.category } : {}), ...(props.universe ? { universe: props.universe } : {}) }
+    const res = await $fetch<{ groups: Group[] }>("/api/browse", { query })
+    if (mine === request) { all.value = res.groups; shown.value = PAGE }
   } catch (err: any) {
     if (mine === request) error.value = t("common.failed", { msg: err.statusMessage ?? err.message })
   } finally {
     if (mine === request) loading.value = false
   }
 }
-watch(() => [props.by, props.category, props.nsfw], load, { immediate: true })
+watch(() => [props.by, props.category, props.universe, props.nsfw], load, { immediate: true })
 
-const nobody = (v: string) => !v || v === "Inconnu"
-const creatorName = (g: Group) => (nobody(g.value) ? t("browse.unknownCreator") : g.value)
-const query = (extra: Record<string, string>) => ({ query: { ...(props.category ? { category: props.category } : {}), ...(props.nsfw ? { nsfw: "show" } : {}), ...extra } })
-const sum = (list: Group[]) => list.reduce((n, g) => n + g.count, 0)
-
-const sections = computed(() => {
-  if (props.by === "creator") return [{ key: "creators", title: "", total: 0, tiles: main.value.map((g) => ({ ...g, name: creatorName(g), to: query({ creator: nobody(g.value) ? NONE : g.value }) })) }]
-  const families = FAMILIES.map((key) => {
-    const list = main.value.filter((g) => g.universe === key)
-    return { key, title: t(`universe.${key}`), total: sum(list), tiles: list.map((g) => ({ ...g, name: g.value || t("browse.noLicense"), to: query({ license: g.value || NONE }) })) }
+const tiles = computed(() => {
+  const key = props.by
+  const list = all.value.map((g) => {
+    const empty = key === "creator" ? nobody(g.value) : !g.value
+    const name = empty ? t(key === "creator" ? "browse.unknownCreator" : "browse.noLicense") : g.value === "Original" && key === "license" ? t("universe.original") : g.value
+    return { ...g, name, empty, to: { query: { ...(props.category ? { category: props.category } : {}), ...(props.nsfw ? { nsfw: "show" } : {}), [key]: empty ? NONE : g.value } } }
   })
-  return [...families, { key: "original", title: t("universe.original"), total: sum(originals.value), tiles: originals.value.map((g) => ({ ...g, name: creatorName(g), to: query({ license: "Original", creator: nobody(g.value) ? NONE : g.value }) })) }].filter((s) => s.tiles.length)
+  // What nobody could name comes last.
+  return list.sort((a, b) => Number(a.empty) - Number(b.empty) || (props.alpha ? a.name.localeCompare(b.name, undefined, { numeric: true }) : 0))
 })
-function flip(key: string) {
-  const s = new Set(open.value)
-  if (!s.delete(key)) s.add(key)
-  open.value = s
-}
 </script>
 
 <template>
   <p v-if="error" class="panel bad">{{ error }}</p>
-  <p v-else-if="loading && !main.length" class="muted">{{ t("common.loading") }}</p>
-  <div v-else-if="!main.length" class="blank">{{ t("index.empty") }}</div>
-  <nav v-if="sections.length > 1" class="jump" :aria-label="t('browse.byLicense')">
-    <a v-for="s in sections" :key="s.key" :href="`#${s.key}`">{{ s.title }} <span class="muted">{{ s.total.toLocaleString() }}</span></a>
-  </nav>
-  <section v-for="s in sections" :id="s.key" :key="s.key" class="family">
-    <header v-if="s.title">
-      <h2>{{ s.title }}</h2>
-      <button v-if="s.tiles.length > FIRST" class="ghost small" :aria-expanded="open.has(s.key)" @click="flip(s.key)">{{ open.has(s.key) ? t("browse.showLess") : t("browse.showAll", { n: s.tiles.length }) }}</button>
-    </header>
-    <div class="tiles">
-      <FolderTile v-for="g in s.title && !open.has(s.key) ? s.tiles.slice(0, FIRST) : s.tiles" :key="g.value" :to="g.to" :label="g.name" :count="g.count" :cover="g.cover" :drawing="g.drawing" />
-    </div>
-  </section>
+  <p v-else-if="loading && !all.length" class="muted">{{ t("common.loading") }}</p>
+  <div v-else-if="!all.length" class="blank">{{ t("index.empty") }}</div>
+  <template v-else>
+    <div class="tiles"><FolderTile v-for="g in tiles.slice(0, shown)" :key="g.value" :to="g.to" :label="g.name" :count="g.count" :cover="g.cover" :drawing="g.drawing" /></div>
+    <p v-if="shown < tiles.length" class="more"><button @click="shown += PAGE">{{ t("index.more", { shown, total: tiles.length }) }}</button></p>
+  </template>
 </template>
 
 <style scoped>
-.jump { display: flex; gap: 0.2rem 1.2rem; flex-wrap: wrap; margin: 0 0 0.4rem; }
-.jump a { padding: 0.2rem 0; }
-.jump .muted { font-variant-numeric: tabular-nums; }
-.family { scroll-margin-top: 1rem; }
-.family header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 1.7rem 0 0.7rem; }
-.family h2 { margin: 0; font-size: 1.3rem; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.8rem; }
-@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; } }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1.4rem 1.1rem; }
+.more { text-align: center; margin-top: 1.8rem; }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.7rem; } }
 </style>

@@ -12,9 +12,10 @@ export interface Candidate {
   image?: string
   description?: string
   tags?: string[]
+  same?: boolean // its picture is one of the pictures of the model
 }
 export interface Local { name: string; creator: string | null; license: string | null; collection: string | null; files: string[] }
-export interface Scored extends Candidate { score: number; why: Array<"creator" | "title" | "license" | "conflict"> }
+export interface Scored extends Candidate { score: number; why: Array<"picture" | "creator" | "title" | "license" | "conflict"> }
 
 export const normalize = (s: string) =>
   s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
@@ -65,11 +66,12 @@ export function score(local: Local, c: Candidate): Scored {
   const license = franchise.length > 0 && shared(franchise, about) === franchise.length
 
   const why: Scored["why"] = []
+  if (c.same) why.push("picture")
   if (evidence) why.push("creator")
   if (title >= 0.6) why.push("title")
   if (license) why.push("license")
   if (conflict) why.push("conflict")
-  const total = 0.6 * title + (evidence ? 0.3 : 0) + (license ? 0.1 : 0) - (conflict ? 0.4 : 0)
+  const total = (c.same ? 0.6 : 0) + 0.6 * title + (evidence ? 0.3 : 0) + (license ? 0.1 : 0) - (conflict ? 0.4 : 0)
   return { ...c, score: Math.round(Math.max(0, Math.min(1, total)) * 100) / 100, why }
 }
 
@@ -82,18 +84,44 @@ export function rank(local: Local, candidates: Candidate[]): Scored[] {
 }
 
 /**
- * The match that needs no human: the folder itself names the creator and the
- * title agrees; or a long, precise title about the right franchise, with no
+ * The match that needs no human: the same photo; or the folder itself names the
+ * creator and the title agrees; or a long, precise title about the right franchise, with no
  * other creator selling something close.
  */
 export function certain(local: Local, ranked: Scored[]): Scored | null {
-  const best = ranked[0]
+  const best = ranked.find((c) => c.same && c.creator) ?? ranked[0]
+  // The same photo under two names: someone copied the other, nobody can tell who.
+  if (best?.same && best.creator) return best.why.includes("conflict") || ranked.some((c) => c.same && c.creator && !sameCreator(c.creator, best.creator!)) ? null : best
   if (!best?.creator || best.why.includes("conflict")) return null
   const titleOf = (c: Scored) => (c.score - (c.why.includes("creator") ? 0.3 : 0) - (c.why.includes("license") ? 0.1 : 0)) / 0.6
   const rivals = ranked.slice(1).filter((c) => c.creator && !sameCreator(c.creator, best.creator!))
   if (best.why.includes("creator")) return titleOf(best) >= 0.6 ? best : null
   const precise = words(local.name).filter((w) => !words(local.license ?? "").includes(w)).length >= 3
   return precise && best.why.includes("license") && titleOf(best) >= 0.92 && !rivals.some((r) => titleOf(r) >= 0.7) ? best : null
+}
+
+/**
+ * What the files inside say: “helmet_by_do3d.stl”, “Files Sanix/…”, or Gambody's
+ * numbering (“467_1_3_body.stl”) and licence sheet. One creator for most of the
+ * parts, or nobody: a folder with several signatures is a bundle.
+ */
+export function creatorInside(files: string[], known: string[]): string | null {
+  const parts = files.filter((f) => /\.(stl|obj|3mf|step|stp|lys|chitubox|zip|7z|rar)$/i.test(f))
+  if (!parts.length) return null
+  const signs = known.filter((c) => { const k = compact(c); return k.length >= 7 || (k.length >= 4 && /\d/.test(k)) }).map((c) => ({ c, n: normalize(c), k: compact(c) })).sort((a, b) => b.k.length - a.k.length)
+  const short = known.map((c) => ({ c, n: normalize(c) })).filter((x) => x.n.length >= 4)
+  const gambody = known.find((c) => compact(c) === "gambody") ?? "Gambody"
+  const votes = new Map<string, number>()
+  for (const f of parts) {
+    const text = ` ${normalize(f)} `, tight = text.replaceAll(" ", "")
+    const who = signs.find((s) => text.includes(` ${s.n} `) || (s.k.length >= 9 && tight.includes(s.k)))?.c
+      ?? short.find((s) => text.includes(` by ${s.n} `))?.c
+      ?? (/^\d{2,4}_\d{1,3}_\d{1,3}_[a-z]/i.test(f.split("/").at(-1)!) ? gambody : null)
+    if (who) votes.set(who, (votes.get(who) ?? 0) + 1)
+  }
+  if (!votes.size && files.some((f) => /1_regular_permission_for_personal_use\.pdf$/i.test(f))) return gambody
+  const [best, second] = [...votes].sort((a, b) => b[1] - a[1])
+  return best && best[1] >= parts.length * 0.5 && !(second && second[1] >= Math.max(1, parts.length * 0.1)) ? best[0] : null
 }
 
 /** What to type in a search box. */

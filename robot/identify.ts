@@ -2,12 +2,14 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, r
 import path from "node:path"
 import type Database from "better-sqlite3"
 import { getDb, getMode } from "../shared/db"
-import { cleanName } from "../shared/names"
-import { certain, cleanTitle, creatorFromText, folderName, normalize, rank, recurringCreators, searchText } from "../shared/identify"
+import { cleanName, licenseIn } from "../shared/names"
+import { certain, cleanTitle, creatorFromText, creatorInside, folderName, normalize, rank, recurringCreators, searchText } from "../shared/identify"
 import type { Candidate, Local, Scored } from "../shared/identify"
 import { findLicenseIssues } from "../shared/cleanup"
 import { indexModel, knownCreator, refreshCover, setTags, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
 import { config } from "./config"
+import { content } from "./content"
+import { prints, samePhoto } from "./pictures"
 import { handOver } from "./owner"
 import { targetSegments } from "./layout"
 import { metaPath, readMeta, saveMeta } from "./meta"
@@ -257,12 +259,29 @@ function knowledge(db: Database.Database) {
 }
 export const forgetKnowledge = () => { cache = null }
 
+/** A part that is, byte for byte, in a model whose creator is known: same creator. */
+export function creatorFromTwin(db: Database.Database, m: ModelRow): string | null {
+  const parts = db.prepare("SELECT rel_path, ext, size FROM model_files WHERE model_id = ? AND is_image = 0 AND size > 500000 ORDER BY size DESC LIMIT 6").all(m.id) as Array<{ rel_path: string; ext: string; size: number }>
+  const found = new Set<string>()
+  for (const p of parts) {
+    const twins = db.prepare(`SELECT o.path, o.creator, f.rel_path FROM model_files f JOIN models o ON o.id = f.model_id
+      WHERE f.size = ? AND f.ext = ? AND o.id != ? AND o.missing_since IS NULL AND o.held = 0 LIMIT 8`).all(p.size, p.ext, m.id) as Array<{ path: string; creator: string | null; rel_path: string }>
+    for (const t of twins) {
+      const who = known(t.creator)
+      if (!who || found.has(who)) continue
+      try { if (content(path.join(m.path, p.rel_path)) === content(path.join(t.path, t.rel_path))) found.add(who) } catch { /* moved in the meantime */ }
+    }
+  }
+  return found.size === 1 ? [...found][0]! : null
+}
+
 /** What the folder alone says: creator written in the name, franchise known under another name. */
 export function localIdentity(db: Database.Database, m: ModelRow): { creator: string | null; license: string; doubtful: boolean } {
   const { creators, licenses } = knowledge(db)
   const suggestion = m.license ? licenses.get(m.license) : undefined
   return {
-    creator: known(m.creator) ?? creatorFromText(localOf(db, m), creators) ?? creatorFromText({ ...localOf(db, m), name: path.basename(m.path) }, creators),
+    creator: known(m.creator) ?? creatorFromText(localOf(db, m), creators) ?? creatorFromText({ ...localOf(db, m), name: path.basename(m.path) }, creators)
+      ?? creatorInside(localOf(db, m).files, creators) ?? creatorFromTwin(db, m),
     license: suggestion ?? m.license ?? "",
     doubtful: suggestion === null, // a counter (“235-250”), with nothing to put instead
   }
@@ -283,11 +302,36 @@ const saveJob = (db: Database.Database, id: number, status: string, query: strin
     ON CONFLICT(model_id) DO UPDATE SET status = excluded.status, query = excluded.query, candidates_json = excluded.candidates_json, proposed_json = excluded.proposed_json, note = excluded.note, checked_at = excluded.checked_at`)
     .run(id, status, query, JSON.stringify(candidates), proposed ? JSON.stringify(proposed) : null, note)
 
+/** Marks the results whose picture is one of the model's own. */
+async function comparePhotos(db: Database.Database, m: ModelRow, found: Candidate[]) {
+  const mine = db.prepare("SELECT rel_path FROM model_files WHERE model_id = ? AND is_image = 1 AND size > 0 ORDER BY instr(rel_path, '/') > 0, rel_path LIMIT 6").all(m.id) as Array<{ rel_path: string }>
+  const with_ = found.filter((c) => c.image).slice(0, 40)
+  if (!mine.length || !with_.length) return
+  const own = (await Promise.all(mine.map((f) => prints(path.join(m.path, f.rel_path))))).flat()
+  if (!own.length) return
+  const queue = [...with_]
+  const worker = async () => {
+    for (let c; (c = queue.shift());) {
+      const picture = await downloadImage(c.image!).catch(() => null)
+      if (picture && samePhoto(own, await prints(picture.data))) c.same = true
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()])
+}
+
 /** Looks one model up. `auto`: certain matches are applied without asking. */
 export async function identify(modelId: number, auto: boolean, text?: string): Promise<StepResult> {
   const db = getDb()
   const m = getModel(db, modelId)
   if (!m) return { modelId, status: "nothing" }
+  if (auto && m.held) {
+    const { separateHeap } = await import("./corrections")
+    const made = separateHeap(db, m.id)
+    if (made.length) {
+      console.log(`[robot] ${m.name}: ${made.length} model(s) taken out of a bundle`)
+      if (!getModel(db, modelId)) return { modelId, status: "done", note: "bundle" }
+    }
+  }
   const id = localIdentity(db, m)
   const local: Local = { ...localOf(db, m), creator: id.creator, license: id.doubtful ? null : id.license }
   const sources = availableSources(db)
@@ -299,15 +343,20 @@ export async function identify(modelId: number, auto: boolean, text?: string): P
     const results = await Promise.allSettled(sources.map((s) => ask(s, query)))
     for (const r of results) if (r.status === "fulfilled") { answered++; found.push(...r.value) }
   }
+  await comparePhotos(db, m, found)
   let ranked = rank(local, found)
   // The best web pages: their preview card gives the artist and the picture.
   for (const c of ranked.slice(0, 3)) if (c.source === "web" && (!c.creator || !c.image)) Object.assign(c, await linkPreview(c).catch(() => c))
+  await comparePhotos(db, m, ranked.slice(0, 3).filter((c) => !c.same))
   ranked = rank(local, ranked)
 
   const best = certain(local, ranked)
   const creator = id.creator ?? best?.creator ?? null
   const sure = !!creator && !id.doubtful && (best !== null || (m.held === 1 && id.creator !== null))
-  const proposed = creator ? filingFor(m, { creator, license: id.license }, best?.title) : null
+  // A name found on the web may also say which franchise it belongs to.
+  const plain = !id.license || id.license === "Original"
+  const license = (plain && best && licenseIn(best.title, [...knowledge(db).licenses.keys(), ...(db.prepare("SELECT DISTINCT license FROM models WHERE license > '' AND missing_since IS NULL").all() as Array<{ license: string }>).map((r) => r.license)])) || id.license
+  const proposed = creator ? filingFor(m, { creator, license }, best?.title) : null
 
   if (sure && auto && (answered > 0 || sources.length === 0 || m.held === 1)) {
     const kept = m.held || !known(m.creator) ? {} : { name: m.name, creator: known(m.creator)!, collection: m.collection ?? "Uncategorized" }
@@ -348,8 +397,18 @@ export function nextLocal(db: Database.Database): number | null {
   return null
 }
 
+const RULES = "2"
+/** The robot has learned something: models it could not name are looked at again. Refusals by hand stand. */
+export function lookAgain(db: Database.Database) {
+  const seen = db.prepare("SELECT value FROM scan_state WHERE key = 'identify_rules'").get() as { value: string } | undefined
+  if (seen?.value === RULES) return
+  db.prepare("DELETE FROM identify_jobs WHERE status IN ('nothing', 'proposed', 'failed') AND model_id IN (SELECT id FROM models WHERE held = 1 OR creator IS NULL OR creator IN ('', ?))").run(UNKNOWN_CREATOR)
+  db.prepare("INSERT INTO scan_state (key, value) VALUES ('identify_rules', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(RULES)
+}
+
 /** Background loop, beside the geometry: one model at a time, only when switched on. */
 export async function identifyLoop() {
+  lookAgain(getDb())
   for (;;) {
     let pause = 15_000
     let current: number | null = null
