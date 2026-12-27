@@ -218,3 +218,34 @@ test("without any source, names that say it all are still filed", async () => {
   }
   assert.deepEqual(names.sort(), ["figures/Dune/Gambody/Misc/Worm", "figures/Final Fantasy/3Dmoonn/Uncategorized/Yuna"], "a counter is no franchise: that one waits")
 })
+
+test("the files inside name the creator, a bundle names nobody", () => {
+  const known = ["Do3D", "Sanix3D", "Gambody", "NomNom Figures", "Wicked", "Abe3D"]
+  assert.equal(rules.creatorInside(["red_hood_injustice_2_helmet_by_do3d.stl"], known), "Do3D")
+  assert.equal(rules.creatorInside(["a/467_1_3_body.stl", "a/467_1_4_katana.stl", "a/pic.jpg"], known), "Gambody")
+  assert.equal(rules.creatorInside(["Nomnom Figures - Jessie/STL/arm.stl", "Nomnom Figures - Jessie/STL/leg.stl"], known), "NomNom Figures")
+  assert.equal(rules.creatorInside(["wicked_witch_body.stl", "head.stl"], known), null) // an ordinary word
+  assert.equal(rules.creatorInside(["Spawn Sanix3D/a.stl", "Spawn Do3D/b.stl"], known), null)
+  assert.equal(rules.creatorInside(["base_1.stl", "10_11_2020.stl"], known), null)
+})
+
+test("the same photo is recognised resized and cropped, another one is not", async () => {
+  const sharp = (await import("sharp")).default
+  const { prints, samePhoto } = await import("../robot/pictures")
+  const draw = (seed: number) => { let s = seed; const r = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="#445"/>${Array.from({ length: 25 }, () => `<circle cx="${r() * 900}" cy="${r() * 1200}" r="${40 + r() * 160}" fill="rgb(${r() * 255},${r() * 255},${r() * 255})"/>`).join("")}</svg>`) }
+  const a = await sharp(draw(7)).png().toBuffer()
+  const small = await sharp(a).resize(300).jpeg({ quality: 60 }).toBuffer()
+  const square = await sharp(a).resize(240, 240, { fit: "cover" }).webp({ quality: 60 }).toBuffer()
+  assert.ok(samePhoto(await prints(a), await prints(small)))
+  assert.ok(samePhoto(await prints(a), await prints(square)))
+  for (let i = 8; i < 30; i++) assert.ok(!samePhoto(await prints(a), await prints(await sharp(draw(i)).png().toBuffer())))
+  assert.deepEqual(await prints(await sharp({ create: { width: 50, height: 50, channels: 3, background: "#fff" } }).png().toBuffer()), [])
+})
+
+test("the same photo is proof, unless two people claim it", () => {
+  const l = { name: "Eula", creator: null, license: "Genshin Impact", collection: "Garage Kits", files: [] }
+  const c = (creator: string, same: boolean) => ({ source: "web", site: "Cults3D", title: "Eula bikini version", url: `https://x/${creator}`, creator, same })
+  assert.equal(rules.certain(l, rules.rank(l, [c("Azerama", true), c("Other", false)]))?.creator, "Azerama")
+  assert.equal(rules.certain(l, rules.rank(l, [c("Azerama", true), c("Thief", true)])), null)
+  assert.equal(rules.certain(l, rules.rank(l, [c("Azerama", false)])), null)
+})

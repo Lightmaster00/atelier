@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.0 — December 27, 2026
+
+**Identification**
+
+- **Photos are compared.** The robot also searches pictures through SearXNG; when one of them is a photo of the model, resized or cropped, the page behind it gives the name and the creator. Two pages claiming the same photo are left to you.
+- **It reads inside the folders:** “helmet_by_do3d.stl”, a “Files Sanix” folder, the way Gambody numbers its parts, or a part that is, byte for byte, in a model whose creator is known.
+- A folder that holds figures by several creators is taken apart, each figure is filed on its own.
+- **An unknown creator no longer blocks anything.** A name is enough to file a model; it used to be impossible.
+- Models the robot had given up on are looked at again.
+
+**Interface**
+
+- **Library:** one wall of licenses, creators or models, one row of controls, one search field. The panels, the list of links and the rows of small buttons are gone.
+- **To identify:** the models first. Tick several, or a whole pack, and file them at once; open one to see the pages found beside it. The keys and modes of the robot moved to Settings.
+- Same page head, same tiles, same menus everywhere. Settings read in two columns. “12 models” instead of “12 model(s)”.
+
 ## 0.8.3 — December 25, 2026
 
 - **“To print” opens again.** The page crashed on every visit since a rename, and stayed empty. A new check stops this kind of error before publishing.

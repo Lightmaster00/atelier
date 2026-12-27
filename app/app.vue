@@ -69,10 +69,12 @@ const tabs = computed(() => SETS.find((set) => set.some((s) => s.to === route.pa
 const groups = computed<Array<{ title: string; links: Link[] }>>(() => [
   { title: "", links: [{ to: "/", label: "nav.library", icon: "library", n: counts.value?.models }] },
   { title: "", links: [
+    { to: "/identifier", label: "nav.identify", icon: "tag", n: counts.value?.waiting },
+  ] },
+  { title: "", links: [
     { to: "/choisir", label: "nav.choose", icon: "heart", n: counts.value?.shortlist },
     { to: "/a-imprimer", label: "nav.printQueue", icon: "queue", n: counts.value?.queue },
     { to: "/materiaux", label: "nav.workshop", icon: "spool" },
-    { to: "/identifier", label: "nav.group.tidy", icon: "broom", n: counts.value?.waiting },
   ] },
 ])
 const here = (to: string) => (to === "/" ? route.path === "/" || route.path.startsWith("/models/") : route.path === to || !!tabs.value && tabs.value[0]!.to === to)
@@ -90,7 +92,6 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
     <div v-if="drawer" class="veil" @click="drawer = false" />
     <aside id="side" class="rail" :class="{ open: drawer }">
       <NuxtLink to="/" class="brand wide">Atelier</NuxtLink>
-      <button class="seek" @click="palette = true"><AppIcon name="find" :size="16" /> {{ t("palette.open") }} <kbd>⌘K</kbd></button>
       <NuxtLink to="/files" class="give" :class="{ on: route.path === '/files' }" :aria-current="route.path === '/files' ? 'page' : undefined"><AppIcon name="add" /> <span>{{ t("nav.add") }}</span> <span v-if="counts?.drops" class="num">{{ counts.drops }}</span></NuxtLink>
       <nav :aria-label="t('nav.main')">
         <div v-for="(g, i) in groups" :key="i" class="group">
@@ -132,10 +133,7 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
 #side { position: sticky; top: var(--rail-gap); height: calc(100vh - 2 * var(--rail-gap)); margin: var(--rail-gap) 0 var(--rail-gap) var(--rail-gap); border-radius: var(--rail-r); background: var(--rail); color: var(--rail-text); display: flex; flex-direction: column; overflow-y: auto; padding: 1.2rem 0.8rem 0.8rem; scrollbar-width: thin; scrollbar-color: var(--rail-on) transparent; }
 .brand { color: var(--rail-text); font-weight: 750; font-size: 1.35rem; letter-spacing: -0.035em; }
 .brand:hover { text-decoration: none; }
-.brand.wide { padding: 0 0.7rem 1rem; }
-.seek { display: flex; align-items: center; gap: 0.55rem; background: var(--rail-field); border: 0; color: var(--rail-muted); text-align: left; margin-bottom: 0.5rem; }
-.seek:hover { color: var(--rail-text); }
-kbd { margin-left: auto; font: inherit; font-size: 0.78rem; }
+.brand.wide { padding: 0.1rem 0.7rem 1.1rem; }
 .give { display: flex; align-items: center; gap: 0.55rem; padding: 0.55rem 0.85rem; margin-bottom: 1.1rem; border-radius: var(--r-b); background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .give:hover { text-decoration: none; filter: brightness(1.08); }
 .give .num { margin-left: auto; padding: 0 0.45rem; border-radius: 99px; background: var(--on-accent); color: var(--accent); font-size: 0.8rem; }
@@ -149,10 +147,13 @@ kbd { margin-left: auto; font: inherit; font-size: 0.78rem; }
 #side nav a.sub { padding-block: 0.28rem; padding-left: 2.45rem; font-size: 0.92rem; color: var(--rail-muted); }
 #side nav a.on, .foot a.on { background: var(--rail-on); color: var(--rail-on-text); font-weight: 600; }
 #side nav a.on .num { color: inherit; opacity: 0.75; }
-.tabs { display: flex; gap: 1.4rem; padding: 1.2rem 2rem 0; overflow-x: auto; }
-.tabs a { padding: 0.3rem 0 0.45rem; border-bottom: 2px solid transparent; color: var(--muted); white-space: nowrap; }
+.tabs { display: flex; gap: 1.5rem; margin: 1.6rem 2rem 0; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs a { padding: 0 0 0.7rem; border-bottom: 3px solid transparent; color: var(--muted); white-space: nowrap; font-size: 1.12rem; font-weight: 600; letter-spacing: -0.015em; }
 .tabs a:hover { color: var(--text); text-decoration: none; }
-.tabs a[aria-current] { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.tabs a[aria-current] { color: var(--text); border-color: var(--accent); }
+/* The tab already names the page. */
+.tabs + :deep(main) > h1, .tabs + :deep(main) > .head > h1, .tabs + :deep(main) > header > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tabs + :deep(main) { padding-top: 1.3rem; }
 .foot { margin-top: auto; padding-top: 0.8rem; }
 .tools { display: flex; align-items: center; margin-top: 0.3rem; }
 .tools button, .phone button { background: none; border: 0; color: var(--rail-muted); padding: 0.4rem 0.6rem; font-size: 0.9rem; }
@@ -167,7 +168,7 @@ kbd { margin-left: auto; font: inherit; font-size: 0.78rem; }
   .phone button { color: var(--text); padding: 0.6rem; }
   #side { position: fixed; z-index: 40; left: 0; top: 0; height: 100dvh; margin: 0; border-radius: 0 var(--rail-r) var(--rail-r) 0; width: min(18rem, 84vw); transform: translateX(-102%); visibility: hidden; transition: transform 0.18s ease-out, visibility 0.18s; }
   #side.open { transform: none; visibility: visible; }
-  .tabs { padding: 0.6rem 0.9rem 0; }
+  .tabs { margin: 0.6rem 0.9rem 0; gap: 1.1rem; }
   .veil { position: fixed; inset: 0; z-index: 30; background: var(--veil); }
 }
 @media (prefers-reduced-motion: reduce) { #side { transition: none; } }

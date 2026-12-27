@@ -78,9 +78,15 @@ export const SOURCES: Source[] = [
     fields: [{ key: "searxng_url", secret: false }],
     async search(text, get) {
       const root = get("searxng_url").replace(/\/+$/, "")
-      const data = await json(`${root}/search?${new URLSearchParams({ q: `${text} STL 3D print`, format: "json" })}`)
-        .catch((err: SourceError) => { throw err.status === 403 ? new SourceError("json-disabled", 0) : err })
-      return list(data.results).slice(0, 25).map(fromSearchResult).filter((c): c is Candidate => !!c)
+      const look = (more: Record<string, string>) => json(`${root}/search?${new URLSearchParams({ q: `${text} STL 3D print`, format: "json", ...more })}`)
+      const data = await look({}).catch((err: SourceError) => { throw err.status === 403 ? new SourceError("json-disabled", 0) : err })
+      // The picture search answers with photos to compare: the page behind the right one names the artist.
+      const photos = await look({ categories: "images" }).catch(() => ({ results: [] }))
+      const picture = (r: any) => https(r?.thumbnail_src) ?? https(r?.img_src)
+      return [
+        ...list(data.results).slice(0, 25).map(fromSearchResult),
+        ...list(photos.results).slice(0, 40).map((r) => { const c = fromSearchResult(r); return c && picture(r) ? { ...c, image: picture(r) } : null }),
+      ].filter((c): c is Candidate => !!c)
     },
   },
 ]

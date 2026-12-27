@@ -1,15 +1,15 @@
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { createHash } from "node:crypto"
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type Database from "better-sqlite3"
 import { getDb } from "../shared/db"
 import { dropName, saysNothing } from "../shared/guess"
-import { folderName, normalize } from "../shared/identify"
-import { knownCreator, UNKNOWN_CREATOR } from "../shared/library"
+import { creatorInside, folderName, normalize } from "../shared/identify"
+import { knownCreator, refreshCover, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
 import { cleanName, licenseIn } from "../shared/names"
 import { MESH_EXTS } from "./completeness"
 import { config } from "./config"
-import { applyIdentity, destination, moveFolder, pruneEmpty, undoMove } from "./identify"
+import { content } from "./content"
+import { applyIdentity, destination, knownCreators, moveFolder, pruneEmpty, undoMove } from "./identify"
 import { listFiles, scanOne } from "./inventory"
 import { handOver } from "./owner"
 import { readMeta, saveMeta } from "./meta"
@@ -83,10 +83,40 @@ function split(db: Database.Database, m: Row, items: Record<string, Values | fal
     made.push(path.relative(rootDir(), target))
   }
   if (made.length) {
-    if (listFiles(m.path).some((f) => MESH_EXTS.has(f.ext))) scanOne(m.path)
+    if (m.held) db.prepare("DELETE FROM model_files WHERE model_id = ?").run(m.id)
+    if (m.held && listFiles(m.path).some((f) => MESH_EXTS.has(f.ext))) indexHeld(db, m)
+    else if (listFiles(m.path).some((f) => MESH_EXTS.has(f.ext))) scanOne(m.path)
     else setAside(db, m)
   }
   return made
+}
+
+/** A model set aside whose content has changed. */
+function indexHeld(db: Database.Database, m: Row) {
+  const files = listFiles(m.path)
+  const insert = db.prepare("INSERT INTO model_files (model_id, rel_path, ext, size, is_image, geometry_done, thumb) VALUES (?, ?, ?, ?, ?, ?, ?)")
+  for (const f of files) {
+    const picture = /^\.(jpe?g|png|webp|gif)$/.test(f.ext)
+    if (picture || MESH_EXTS.has(f.ext)) insert.run(m.id, f.rel, f.ext, f.size, picture ? 1 : 0, picture ? 1 : 0, picture ? thumbKey(path.join(m.path, f.rel), f.size) : null)
+  }
+  db.prepare("UPDATE models SET mesh_count = (SELECT COUNT(*) FROM model_files WHERE model_id = @id AND is_image = 0), total_size = @size, render = NULL WHERE id = @id").run({ id: m.id, size: files.reduce((n, f) => n + f.size, 0) })
+  refreshCover(db, m.id)
+}
+
+/**
+ * “Spawn” that holds “Spawn Sanix”, “Spawn - 3dfigureprint” and three more is no
+ * model but a heap: each folder with a signature of its own is filed on its own.
+ */
+export function separateHeap(db: Database.Database, id: number): string[] {
+  const m = db.prepare(`SELECT ${COLUMNS} FROM models WHERE id = ? AND held = 1 AND missing_since IS NULL`).get(id) as Row | undefined
+  if (!m || !existsSync(m.path)) return []
+  const creators = knownCreators(db), items: Record<string, Values | false> = {}, seen = new Set<string>()
+  for (const e of readdirSync(m.path, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith("."))) {
+    const creator = creatorInside(listFiles(path.join(m.path, e.name)).map((f) => `${e.name}/${f.rel}`), creators)
+    items[e.name] = creator ? { creator } : false
+    if (creator) seen.add(normalize(creator))
+  }
+  return seen.size >= 2 ? split(db, m, items) : []
 }
 
 /** Several folders that are the parts of one model. */
@@ -168,17 +198,6 @@ function setAside(db: Database.Database, m: Row): string {
 }
 
 // ---------------------------------------------------------------- exact copies
-
-/** Size, then the content: whole for small files, five samples for big ones. */
-function content(file: string): string {
-  const size = statSync(file).size, fd = openSync(file, "r"), hash = createHash("sha1").update(String(size))
-  try {
-    const chunk = 256 * 1024, buffer = Buffer.allocUnsafe(Math.min(size, chunk * 6))
-    if (size <= chunk * 6) hash.update(buffer.subarray(0, readSync(fd, buffer, 0, size, 0)))
-    else for (let i = 0; i < 5; i++) hash.update(buffer.subarray(0, readSync(fd, buffer, 0, chunk, Math.floor(((size - chunk) * i) / 4))))
-  } finally { closeSync(fd) }
-  return hash.digest("hex")
-}
 
 const bare = (s: string | null, m: Row) => {
   if (!knownCreator(s)) return "" // “Uncategorized” names nothing

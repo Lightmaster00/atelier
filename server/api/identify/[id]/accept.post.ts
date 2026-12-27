@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
   const body = (await readBody<Record<string, unknown>>(event)) ?? {}
   const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string).trim().slice(0, 200) : "")
   const filing = { name: text("name"), creator: text("creator"), license: text("license"), collection: text("collection") || "Uncategorized" }
-  if (!filing.name || !filing.creator) throw createError({ statusCode: 400, statusMessage: "name and creator required" })
+  if (!filing.name) throw createError({ statusCode: 400, statusMessage: "name required" }) // nobody has to know the creator
   const job = getDb().prepare("SELECT candidates_json FROM identify_jobs WHERE model_id = ?").get(id) as { candidates_json: string | null } | undefined
   const candidates = JSON.parse(job?.candidates_json || "[]") as Scored[]
   try {

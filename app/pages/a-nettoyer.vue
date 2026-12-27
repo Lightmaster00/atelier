@@ -75,10 +75,10 @@ const freed = computed(() => gb(data.value?.duplicates.reduce((n, d) => n + d.si
     <p v-if="error" class="badge bad">{{ error }}</p>
     <p v-else-if="!data">{{ t("common.loading") }}</p>
     <template v-else>
-      <div class="tabs" role="group" :aria-label="t('nav.cleanup')">
-        <button :class="{ primary: tab === 'creators' }" :aria-pressed="tab === 'creators'" @click="tab = 'creators'">{{ t("cleanup.creators", { n: suggested }) }}</button>
-        <button :class="{ primary: tab === 'licenses' }" :aria-pressed="tab === 'licenses'" @click="tab = 'licenses'">{{ t("cleanup.licenses", { n: data.licenses.length }) }}</button>
-        <button :class="{ primary: tab === 'duplicates' }" :aria-pressed="tab === 'duplicates'" @click="tab = 'duplicates'">{{ t("cleanup.duplicates", { n: data.duplicates.length }) }}</button>
+      <div class="seg tabs" role="group" :aria-label="t('nav.cleanup')">
+        <button :aria-pressed="tab === 'creators'" @click="tab = 'creators'">{{ t("cleanup.creators", { n: suggested }) }}</button>
+        <button :aria-pressed="tab === 'licenses'" @click="tab = 'licenses'">{{ t("cleanup.licenses", { n: data.licenses.length }) }}</button>
+        <button :aria-pressed="tab === 'duplicates'" @click="tab = 'duplicates'">{{ t("cleanup.duplicates", { n: data.duplicates.length }) }}</button>
       </div>
       <p v-if="message" class="panel small" role="status">{{ message }}</p>
 
@@ -145,7 +145,7 @@ const freed = computed(() => gb(data.value?.duplicates.reduce((n, d) => n + d.si
 </template>
 
 <style scoped>
-.tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
+.tabs { margin-bottom: 0.9rem; flex-wrap: wrap; }
 .line { display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .pick { display: flex; gap: 0.5rem; padding: 0.25rem 0; }
 summary { cursor: pointer; margin-top: 0.4rem; }
