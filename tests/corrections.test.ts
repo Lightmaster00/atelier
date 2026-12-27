@@ -208,3 +208,33 @@ test("a model without a known creator can be filed", async () => {
   const m = at("figures/Genshin Impact/Unknown Creator/Uncategorized/Eula")
   assert.deepEqual([m.held, m.creator], [0, "Inconnu"])
 })
+
+test("one part in common with a bundle proves nothing, and such a filing is undone", async () => {
+  const { creatorFromTwin, applyIdentity } = await import("../robot/identify")
+  const { reviewFilings } = await import("../robot/corrections")
+  for (let i = 0; i < 5; i++) put(`figures/Vampirella/Sanix3D/Uncategorized/Heap/h${i}.stl`, body(400 + i, 900_000 + i))
+  put("figures/Vampirella/Unknown Creator/Pack/Zatanna/z.stl", body(402, 900_002), waiting)
+  put("figures/Vampirella/Unknown Creator/Pack/Helmet/helmet_by_do3d.stl", body(410, 900_100), waiting)
+  put("figures/Vampirella/Do3D/Uncategorized/Other/o.stl", body(411))
+  await scanLibrary()
+  const row = (name: string) => getDb().prepare("SELECT * FROM models WHERE name = ? AND missing_since IS NULL").get(name) as any
+  assert.equal(creatorFromTwin(getDb(), row("Zatanna")), null)
+  const f = (name: string, creator: string) => ({ name, creator, license: "Vampirella", collection: "Uncategorized" })
+  const z = row("Zatanna").id, h = row("Helmet").id
+  await applyIdentity(z, f("Zatanna", "Sanix3D"), null, "robot"); await applyIdentity(h, f("Helmet", "Do3D"), null, "robot")
+  getDb().prepare("DELETE FROM scan_state WHERE key = 'filings_reviewed'").run()
+  getDb().prepare("UPDATE identify_moves SET at = '2026-12-27 15:00:00' WHERE model_id IN (?, ?)").run(z, h)
+  assert.equal(reviewFilings(getDb()), 1)
+  assert.deepEqual([row("Zatanna").held, row("Zatanna").creator, row("Helmet").held, row("Helmet").creator], [1, "Inconnu", 0, "Do3D"])
+  assert.equal(reviewFilings(getDb()), 0)
+})
+
+test("a shop is no creator, a model can go back to the waiting folder", async () => {
+  const { knownCreator } = await import("../shared/library")
+  assert.deepEqual(["CGTrader", "Cults3D", "Hex3D"].map((c) => knownCreator(c)), [null, null, "Hex3D"])
+  put("figures/Tron/CGTrader/Uncategorized/Bike - CGTrader/b.stl", body(420)); await scanLibrary()
+  const [r] = await correct([{ op: "hold", path: "figures/Tron/CGTrader/Uncategorized/Bike - CGTrader", name: "Bike" }])
+  assert.equal(r.error, undefined)
+  const m = getDb().prepare("SELECT * FROM models WHERE name = 'Bike' AND missing_since IS NULL").get() as any
+  assert.deepEqual([m.held, m.creator, m.path], [1, "Inconnu", path.join(waiting, "figures/Tron/Unknown Creator/Uncategorized/Bike")])
+})

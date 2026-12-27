@@ -103,7 +103,8 @@ export function certain(local: Local, ranked: Scored[]): Scored | null {
 /**
  * What the files inside say: “helmet_by_do3d.stl”, “Files Sanix/…”, or Gambody's
  * numbering (“467_1_3_body.stl”) and licence sheet. One creator for most of the
- * parts, or nobody: a folder with several signatures is a bundle.
+ * parts, or nobody. In a folder of folders, each one has to carry the signature:
+ * “Doom” with one Gambody figure among three others is a bundle.
  */
 export function creatorInside(files: string[], known: string[]): string | null {
   const parts = files.filter((f) => /\.(stl|obj|3mf|step|stp|lys|chitubox|zip|7z|rar)$/i.test(f))
@@ -111,17 +112,26 @@ export function creatorInside(files: string[], known: string[]): string | null {
   const signs = known.filter((c) => { const k = compact(c); return k.length >= 7 || (k.length >= 4 && /\d/.test(k)) }).map((c) => ({ c, n: normalize(c), k: compact(c) })).sort((a, b) => b.k.length - a.k.length)
   const short = known.map((c) => ({ c, n: normalize(c) })).filter((x) => x.n.length >= 4)
   const gambody = known.find((c) => compact(c) === "gambody") ?? "Gambody"
-  const votes = new Map<string, number>()
-  for (const f of parts) {
+  const signature = (f: string) => {
     const text = ` ${normalize(f)} `, tight = text.replaceAll(" ", "")
-    const who = signs.find((s) => text.includes(` ${s.n} `) || (s.k.length >= 9 && tight.includes(s.k)))?.c
+    return signs.find((s) => text.includes(` ${s.n} `) || (s.k.length >= 9 && tight.includes(s.k)))?.c
       ?? short.find((s) => text.includes(` by ${s.n} `))?.c
       ?? (/^\d{2,4}_\d{1,3}_\d{1,3}_[a-z]/i.test(f.split("/").at(-1)!) ? gambody : null)
-    if (who) votes.set(who, (votes.get(who) ?? 0) + 1)
   }
-  if (!votes.size && files.some((f) => /1_regular_permission_for_personal_use\.pdf$/i.test(f))) return gambody
-  const [best, second] = [...votes].sort((a, b) => b[1] - a[1])
-  return best && best[1] >= parts.length * 0.5 && !(second && second[1] >= Math.max(1, parts.length * 0.1)) ? best[0] : null
+  // One wrapper around everything is no group.
+  let cut = 0
+  while (parts.every((f) => f.split("/").length > cut + 2 && f.split("/")[cut] === parts[0]!.split("/")[cut])) cut++
+  const groups = new Map<string, string[]>()
+  for (const f of parts) { const at = f.split("/"), g = at.length > cut + 1 ? at[cut]! : ""; groups.get(g)?.push(f) ?? groups.set(g, [f]) }
+  let who: string | null = null
+  for (const group of groups.values()) {
+    const votes = new Map<string, number>()
+    for (const f of group) { const c = signature(f); if (c) votes.set(c, (votes.get(c) ?? 0) + 1) }
+    const [best, second] = [...votes].sort((a, b) => b[1] - a[1])
+    if (!best || best[1] < group.length * 0.5 || (second && second[1] >= Math.max(1, group.length * 0.1)) || (who && who !== best[0])) { who = null; break }
+    who = best[0]
+  }
+  return who ?? (groups.size === 1 && !parts.some(signature) && files.some((f) => /1_regular_permission_for_personal_use\.pdf$/i.test(f)) ? gambody : null)
 }
 
 /** What to type in a search box. */

@@ -9,7 +9,7 @@ import { cleanName, licenseIn } from "../shared/names"
 import { MESH_EXTS } from "./completeness"
 import { config } from "./config"
 import { content } from "./content"
-import { applyIdentity, destination, knownCreators, moveFolder, pruneEmpty, undoMove } from "./identify"
+import { applyIdentity, destination, knownCreators, stillStands, moveFolder, pruneEmpty, undoMove } from "./identify"
 import { listFiles, scanOne } from "./inventory"
 import { handOver } from "./owner"
 import { readMeta, saveMeta } from "./meta"
@@ -25,6 +25,7 @@ import { organizeModel, scanning } from "./organize"
  *   { "op": "split", "path", "items"?: { "<sub-folder>": { "name"?, "license"? } | false } }
  *   { "op": "merge", "paths", "name", "creator"?, "license"? }
  *   { "op": "gather", "path", "from", "sub"? }  the files of `from` that `path` lacks join it
+ *   { "op": "hold", "path", "name"?, "license"? }  back among the models to identify
  *   { "op": "duplicates" }
  *   { "op": "restore", "path": "<name>" }  brings back the copies set aside by <name>.json
  */
@@ -72,7 +73,7 @@ function split(db: Database.Database, m: Row, items: Record<string, Values | fal
     const by = v.creator ?? creator
     const raw = dropName(e.name.replace(/^\d{4}\s*-\s*/, ""))
     const license = v.license ?? (own || licenseIn(raw, licenses) || "Original")
-    const name = v.name ?? cleanName(raw, { license, creator })
+    const name = v.name ?? cleanName(raw, { license, creator: by })
     if (!v.name && (saysNothing(name) || /^(bust|decals?|standard.*|print|sfw|nsfw|fdm|resin|extras?|bases?)$/i.test(name))) continue
     const target = destination({ category: m.category, path: from }, { name: folderName(name), creator: by || "Unknown Creator", license, collection: "Uncategorized" })
     moveFolder(from, target)
@@ -111,12 +112,15 @@ export function separateHeap(db: Database.Database, id: number): string[] {
   const m = db.prepare(`SELECT ${COLUMNS} FROM models WHERE id = ? AND held = 1 AND missing_since IS NULL`).get(id) as Row | undefined
   if (!m || !existsSync(m.path)) return []
   const creators = knownCreators(db), items: Record<string, Values | false> = {}, seen = new Set<string>()
+  let named = false, bare = false
   for (const e of readdirSync(m.path, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith("."))) {
     const creator = creatorInside(listFiles(path.join(m.path, e.name)).map((f) => `${e.name}/${f.rel}`), creators)
     items[e.name] = creator ? { creator } : false
-    if (creator) seen.add(normalize(creator))
+    if (creator) { seen.add(normalize(creator)); if (creatorInside([`${e.name}/x.stl`], creators)) named = true }
+    else if (listFiles(path.join(m.path, e.name)).some((f) => MESH_EXTS.has(f.ext))) bare = true
   }
-  return seen.size >= 2 ? split(db, m, items) : []
+  // Several creators, or one that signs its own folder among folders nobody signed.
+  return seen.size >= 2 || (named && bare) ? split(db, m, items) : []
 }
 
 /** Several folders that are the parts of one model. */
@@ -335,6 +339,41 @@ export function undoFalseCreators(db: Database.Database): number {
   return n
 }
 
+/** Filings of 0.9.0 that one shared part or half a bundle was enough to decide. */
+export function reviewFilings(db: Database.Database): number {
+  if (db.prepare("SELECT 1 FROM scan_state WHERE key = 'filings_reviewed'").get()) return 0
+  const rows = db.prepare(`SELECT v.id, v.model_id, v.from_path, v.to_path, v.name_before, m.path FROM identify_moves v JOIN models m ON m.id = v.model_id
+    WHERE v.undone_at IS NULL AND v.by = 'robot' AND v.at >= '2026-12-27' AND m.missing_since IS NULL ORDER BY v.id DESC`).all() as Array<{ id: number; model_id: number; from_path: string; to_path: string; name_before: string | null; path: string }>
+  let n = 0
+  for (const r of rows) {
+    try {
+      const web = readMeta(r.path)?.web
+      if (web?.by !== "robot" || web.source_url || stillStands(db, r)) continue
+      undoFiling(db, r)
+      n++
+    } catch (err) { console.warn(`[robot] ${r.path}: ${(err as Error).message}`) }
+  }
+  db.prepare("INSERT INTO scan_state (key, value) VALUES ('filings_reviewed', datetime('now'))").run()
+  return n
+}
+
+/** Back among the models to identify, under a clean name. */
+function hold(db: Database.Database, m: Row, v: Values): string {
+  if (m.held) throw new Error("already waiting")
+  if (!config.identifyPath) throw new Error("no waiting folder")
+  const license = v.license ?? m.license ?? "Original", name = v.name ?? cleanName(m.name, { license, creator: m.creator })
+  const dir = path.join(path.resolve(config.identifyPath), folderName(m.category ?? "figures"), folderName(license), "Unknown Creator", folderName(v.collection ?? "Uncategorized"))
+  let to = path.join(dir, folderName(name))
+  for (let n = 2; existsSync(to); n++) to = path.join(dir, `${folderName(name)} (${n})`)
+  const meta = readMeta(m.path) ?? { version: 1 as const, locks: {} }
+  saveMeta(m.path, { ...meta, creator: UNKNOWN_CREATOR, license, web: { ...meta.web, name, creator: undefined, license, tags: meta.web?.tags ?? [], by: "user", at: new Date().toISOString().slice(0, 10) } })
+  moveFolder(m.path, to)
+  db.prepare("UPDATE models SET path = ?, held = 1, name = ?, creator = ?, license = ?, collection = ? WHERE id = ?").run(to, name, UNKNOWN_CREATOR, license, v.collection ?? "Uncategorized", m.id)
+  db.prepare("DELETE FROM identify_jobs WHERE model_id = ?").run(m.id)
+  pruneEmpty(path.dirname(m.path), rootDir())
+  return to
+}
+
 let running: Promise<number> | null = null
 export const correcting = () => running !== null
 export function applyCorrections(): Promise<number> {
@@ -368,6 +407,7 @@ async function run(): Promise<number> {
         else {
           const m = locate(db, c.path ?? "")
           if (c.op === "set") r.to = await set(db, m, c)
+          else if (c.op === "hold") r.to = hold(db, m, c)
           else if (c.op === "gather") {
             const source = locate(db, c.from ?? "")
             if (m.held || source.held) throw new Error("only for models of the library")

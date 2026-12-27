@@ -3,7 +3,7 @@ import path from "node:path"
 import type Database from "better-sqlite3"
 import { getDb, getMode } from "../shared/db"
 import { cleanName, licenseIn } from "../shared/names"
-import { certain, cleanTitle, creatorFromText, creatorInside, folderName, normalize, rank, recurringCreators, searchText } from "../shared/identify"
+import { certain, sameCreator, cleanTitle, creatorFromText, creatorInside, folderName, normalize, rank, recurringCreators, searchText } from "../shared/identify"
 import type { Candidate, Local, Scored } from "../shared/identify"
 import { findLicenseIssues } from "../shared/cleanup"
 import { indexModel, knownCreator, refreshCover, setTags, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
@@ -259,17 +259,27 @@ function knowledge(db: Database.Database) {
 }
 export const forgetKnowledge = () => { cache = null }
 
-/** A part that is, byte for byte, in a model whose creator is known: same creator. */
+/**
+ * Mostly the same parts, byte for byte, as a model whose creator is known: same
+ * creator. One part in common proves nothing: bundles hold a bit of everything.
+ */
 export function creatorFromTwin(db: Database.Database, m: ModelRow): string | null {
-  const parts = db.prepare("SELECT rel_path, ext, size FROM model_files WHERE model_id = ? AND is_image = 0 AND size > 500000 ORDER BY size DESC LIMIT 6").all(m.id) as Array<{ rel_path: string; ext: string; size: number }>
-  const found = new Set<string>()
-  for (const p of parts) {
-    const twins = db.prepare(`SELECT o.path, o.creator, f.rel_path FROM model_files f JOIN models o ON o.id = f.model_id
-      WHERE f.size = ? AND f.ext = ? AND o.id != ? AND o.missing_since IS NULL AND o.held = 0 LIMIT 8`).all(p.size, p.ext, m.id) as Array<{ path: string; creator: string | null; rel_path: string }>
+  type Part = { rel_path: string; ext: string; size: number }
+  const partsOf = (id: number) => db.prepare("SELECT rel_path, ext, size FROM model_files WHERE model_id = ? AND is_image = 0 AND size > 0 ORDER BY size DESC").all(id) as Part[]
+  const mine = partsOf(m.id), key = (p: Part) => p.ext + p.size, sum = (l: Part[]) => l.reduce((n, p) => n + p.size, 0)
+  if (sum(mine) < 500_000) return null
+  const seen = new Set<number>(), found = new Set<string>()
+  for (const p of mine.slice(0, 4)) {
+    const twins = db.prepare(`SELECT DISTINCT o.id, o.path, o.creator FROM model_files f JOIN models o ON o.id = f.model_id
+      WHERE f.size = ? AND f.ext = ? AND o.id != ? AND o.missing_since IS NULL AND o.held = 0 LIMIT 8`).all(p.size, p.ext, m.id) as Array<{ id: number; path: string; creator: string | null }>
     for (const t of twins) {
       const who = known(t.creator)
-      if (!who || found.has(who)) continue
-      try { if (content(path.join(m.path, p.rel_path)) === content(path.join(t.path, t.rel_path))) found.add(who) } catch { /* moved in the meantime */ }
+      if (!who || seen.has(t.id)) continue
+      seen.add(t.id)
+      const theirs = partsOf(t.id), a = new Set(mine.map(key)), b = new Map(theirs.map((x) => [key(x), x]))
+      const common = mine.filter((x) => b.has(key(x)))
+      if (sum(common) < sum(mine) * 0.6 || sum(theirs.filter((x) => a.has(key(x)))) < sum(theirs) * 0.6) continue
+      try { if (common.slice(0, 3).every((x) => content(path.join(m.path, x.rel_path)) === content(path.join(t.path, b.get(key(x))!.rel_path)))) found.add(who) } catch { /* moved in the meantime */ }
     }
   }
   return found.size === 1 ? [...found][0]! : null
@@ -397,7 +407,7 @@ export function nextLocal(db: Database.Database): number | null {
   return null
 }
 
-const RULES = "2"
+const RULES = "3"
 /** The robot has learned something: models it could not name are looked at again. Refusals by hand stand. */
 export function lookAgain(db: Database.Database) {
   const seen = db.prepare("SELECT value FROM scan_state WHERE key = 'identify_rules'").get() as { value: string } | undefined
@@ -407,7 +417,23 @@ export function lookAgain(db: Database.Database) {
 }
 
 /** Background loop, beside the geometry: one model at a time, only when switched on. */
+/** Did the folder really say that? The filings made on its word alone since 0.9.0, weighed again without the twins. */
+export function stillStands(db: Database.Database, v: { model_id: number; from_path: string; name_before: string | null }): boolean {
+  const m = getModel(db, v.model_id)
+  const filed = known(m?.creator)
+  if (!m || !filed) return true
+  const { creators } = knowledge(db)
+  const local = { ...localOf(db, m), creator: null, collection: path.basename(path.dirname(v.from_path)), name: v.name_before ?? m.name }
+  const said = creatorFromText(local, creators) ?? creatorFromText({ ...local, name: path.basename(v.from_path) }, creators) ?? creatorInside(local.files, creators)
+  return !!said && sameCreator(said, filed)
+}
+
 export async function identifyLoop() {
+  try {
+    const { reviewFilings } = await import("./corrections")
+    const n = reviewFilings(getDb())
+    if (n) console.log(`[robot] ${n} filing(s) without enough proof undone`)
+  } catch (err) { console.error("[robot] review:", (err as Error).message) }
   lookAgain(getDb())
   for (;;) {
     let pause = 15_000
