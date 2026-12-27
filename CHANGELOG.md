@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.1 — December 27, 2026
+
+- The robot asks for more proof. One part in common with a bundle no longer names a creator, nor does one signed figure in a folder of several; shops (CGTrader, Cults3D…) are no creators. What 0.9.0 had filed on such grounds goes back to the waiting folder at the first start.
+- Figures taken out of a bundle lose the creator's name from their own (“Chibi Flash - Gambody”).
+- A folder signed by its creator is also taken out of a bundle nobody signed.
+- Bulk corrections can send a model back to identification: `{ "op": "hold", "path": "…" }`.
+
 ## 0.9.0 — December 27, 2026
 
 **Identification**

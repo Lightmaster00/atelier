@@ -227,6 +227,9 @@ test("the files inside name the creator, a bundle names nobody", () => {
   assert.equal(rules.creatorInside(["wicked_witch_body.stl", "head.stl"], known), null) // an ordinary word
   assert.equal(rules.creatorInside(["Spawn Sanix3D/a.stl", "Spawn Do3D/b.stl"], known), null)
   assert.equal(rules.creatorInside(["base_1.stl", "10_11_2020.stl"], known), null)
+  // One signed figure among others is not the signature of the bundle.
+  assert.equal(rules.creatorInside(["Doom Eternal - HQ/a.stl", "Doom Revenant/12_1_1_head.stl", "Doom Revenant/12_2_2_arm.stl", "Doom Revenant/12_3_3_leg.stl"], known), null)
+  assert.equal(rules.creatorInside(["FFF/12_1_1_head.stl", "SLA/12_1_1_head.stl"], known), "Gambody")
 })
 
 test("the same photo is recognised resized and cropped, another one is not", async () => {
