@@ -10,7 +10,7 @@ import { MESH_EXTS } from "./completeness"
 import { config } from "./config"
 import { content } from "./content"
 import { applyIdentity, destination, knownCreators, stillStands, moveFolder, pruneEmpty, undoMove } from "./identify"
-import { listFiles, scanOne } from "./inventory"
+import { listFiles, scanLibrary, scanOne } from "./inventory"
 import { handOver } from "./owner"
 import { readMeta, saveMeta } from "./meta"
 import { organizeModel, scanning } from "./organize"
@@ -27,12 +27,14 @@ import { organizeModel, scanning } from "./organize"
  *   { "op": "gather", "path", "from", "sub"? }  the files of `from` that `path` lacks join it
  *   { "op": "hold", "path", "name"?, "license"? }  back among the models to identify
  *   { "op": "unpack", "path" }  a pack of figures, one folder each: creators read in the files
+ *   { "op": "assemble", "figures": [{ "name", "license", "creator"?, "files": [[from, to]] }] }  figures in pieces, paths beside the library
+ *   { "op": "scan" }  reads the folders again now
  *   { "op": "tidy", "skip"?: ["functional"] }  files and pictures of no model go to `_restes`, empty folders go
  *   { "op": "duplicates" }
  *   { "op": "restore", "path": "<name>" }  brings back the copies set aside by <name>.json
  */
 interface Values { name?: string; creator?: string; license?: string; collection?: string }
-export interface Correction extends Values { op: string; path?: string; from?: string; sub?: string; paths?: string[]; skip?: string[]; items?: Record<string, Values | false> }
+export interface Correction extends Values { op: string; path?: string; from?: string; sub?: string; paths?: string[]; skip?: string[]; figures?: Figure[]; items?: Record<string, Values | false> }
 interface Row { id: number; path: string; name: string; category: string; license: string | null; creator: string | null; collection: string | null; held: number; mesh_count: number; total_size: number }
 
 const COLUMNS = "id, path, name, category, license, creator, collection, held, mesh_count, total_size"
@@ -416,6 +418,10 @@ function tidy(db: Database.Database, skip: string[]): { aside: string[]; indexed
       aside.push(path.relative(root, full))
     }
     const known = new Set((db.prepare("SELECT path FROM models WHERE missing_since IS NULL").all() as Array<{ path: string }>).map((r) => r.path))
+    for (const m of db.prepare("SELECT id, path FROM models WHERE missing_since IS NULL").all() as Array<{ id: number; path: string }>) {
+      if (!m.path.startsWith(root + path.sep) || skip.includes(path.relative(root, m.path).split(path.sep)[0]!) || !existsSync(m.path) || listFiles(m.path).some(WORK)) continue
+      hollow(db, m); known.delete(m.path); aside.push(path.relative(root, m.path))
+    }
     const above = new Set<string>()
     for (const p of known) for (let d = path.dirname(p); d.startsWith(root + path.sep) && !above.has(d); d = path.dirname(d)) above.add(d)
     const walk = (dir: string, depth: number) => {
@@ -443,6 +449,22 @@ function tidy(db: Database.Database, skip: string[]): { aside: string[]; indexed
   return { aside, indexed, loose, empty }
 }
 
+/** A model with nothing to print left in it: its pictures go to `_restes`, or the empty folder goes. */
+function hollow(db: Database.Database, m: { id: number; path: string }): string | null {
+  if (!existsSync(m.path) || listFiles(m.path).some(WORK)) return null
+  const root = m.path.startsWith(rootDir() + path.sep) ? rootDir() : path.resolve(config.identifyPath!)
+  let to: string | null = null
+  if (holdsFiles(m.path)) {
+    const wanted = path.join(path.dirname(rootDir()), "_restes", path.relative(root, m.path))
+    to = wanted
+    for (let n = 2; existsSync(to); n++) to = `${wanted} (${n})`
+    moveFolder(m.path, to)
+  } else removeEmpty(m.path)
+  db.prepare("UPDATE models SET missing_since = datetime('now') WHERE id = ?").run(m.id)
+  pruneEmpty(path.dirname(m.path), root)
+  return to
+}
+
 /** Any file at all, hidden sheets included, but not what the system leaves behind. */
 const holdsFiles = (dir: string): boolean => readdirSync(dir, { withFileTypes: true })
   .some((e) => e.isDirectory() ? holdsFiles(path.join(dir, e.name)) : !JUNK.test(e.name))
@@ -457,6 +479,76 @@ function removeEmpty(dir: string): number {
   for (const f of left) rmSync(path.join(dir, f), { force: true })
   rmdirSync(dir)
   return n + 1
+}
+
+export interface Figure { name: string; license: string; creator?: string; category?: string; files: Array<[string, string]> }
+/**
+ * Figures scattered over several folders, as an archive in several parts leaves
+ * them: each file is named, with its place in the figure. Everything is first put
+ * together next to the library, then each figure takes its place, signed ones in
+ * the library, the others among the models to identify. A file already in the
+ * figure, byte for byte, goes to `_doublons`. Can be run again after a stop.
+ */
+function assemble(figures: Figure[], stage: string): { placed: string[]; moved: number; copies: number; absent: number; refused: string[] } {
+  if (!config.identifyPath) throw new Error("no waiting folder")
+  const print = path.dirname(rootDir()), waiting = path.resolve(config.identifyPath)
+  const inside = (rel: string) => { const full = path.resolve(print, rel); if (!full.startsWith(print + path.sep)) throw new Error(`outside the library: ${rel}`); return full }
+  const work = path.join(print, "_review", `assemble-${stage}`)
+  const done = { placed: [] as string[], moved: 0, copies: 0, absent: 0, refused: [] as string[] }
+  const put = (from: string, wanted: string) => {
+    let to = wanted
+    const ext = path.extname(wanted)
+    for (let n = 2; existsSync(to); n++) to = `${wanted.slice(0, wanted.length - ext.length)} (${n})${ext}`
+    mkdirSync(path.dirname(to), { recursive: true })
+    renameSync(from, to)
+    return to
+  }
+  figures.forEach((f, i) => {
+    const home = path.join(work, String(i)), bySize = new Map<number, string[]>(), origin = new Map<string, string>()
+    if (existsSync(home)) for (const x of listFiles(home)) bySize.set(x.size, [...(bySize.get(x.size) ?? []), path.join(home, x.rel)])
+    for (const [from, rel] of f.files) {
+      try {
+        // Accents are not always written the same way from one computer to another.
+        const file = [from, from.normalize("NFC"), from.normalize("NFD")].map(inside).find((x) => existsSync(x)) ?? inside(from), wanted = path.resolve(home, rel)
+        if (!wanted.startsWith(home + path.sep)) throw new Error("outside the figure")
+        if (!existsSync(file)) { done.absent++; continue }
+        const { size } = statSync(file), same = size ? (bySize.get(size) ?? []).filter((o) => origin.get(o) !== path.dirname(file)) : [] // twins of one folder are two parts
+        if (same.length) { const h = content(file); if (same.some((o) => content(o) === h)) { put(file, path.join(print, "_doublons", from.replace(/^(\.\.\/)+/, ""))); done.copies++; continue } }
+        const to = put(file, wanted)
+        bySize.set(size, [...(bySize.get(size) ?? []), to])
+        origin.set(to, path.dirname(file))
+        done.moved++
+      } catch (err) { done.refused.push(`${from}: ${(err as Error).message}`) }
+    }
+  })
+  // All the sources have left: what remains where a figure goes is an old sheet or a photo.
+  figures.forEach((f, i) => {
+    const home = path.join(work, String(i))
+    try {
+      if (!existsSync(home) || !listFiles(home).length) return
+      const creator = f.creator || "", category = f.category ?? "figures"
+      const base = creator ? path.dirname(destination({ category, path: home }, { name: folderName(f.name), creator, license: f.license, collection: "Uncategorized" }))
+        : path.join(waiting, folderName(category), folderName(f.license), "Unknown Creator", "Uncategorized")
+      let to = path.join(base, folderName(f.name))
+      for (let n = 2; existsSync(to); n++) {
+        if (!listFiles(to).some(CONTENT)) { put(to, path.join(print, "_restes", path.relative(print, to))); break }
+        to = path.join(base, `${folderName(f.name)} (Version ${n})`)
+      }
+      const name = path.basename(to) === folderName(f.name) ? f.name : path.basename(to)
+      const meta = readMeta(home) ?? { version: 1 as const, locks: {} }
+      saveMeta(home, { ...meta, license: f.license, creator: creator || UNKNOWN_CREATOR, web: { name, creator: creator || undefined, license: f.license, collection: "Uncategorized", by: "user", at: new Date().toISOString().slice(0, 10) } })
+      moveFolder(home, to)
+      handOver(to)
+      done.placed.push(path.relative(print, to))
+    } catch (err) { done.refused.push(`${f.name}: ${(err as Error).message}`) }
+  })
+  pruneEmpty(work, print)
+  // The folders they came from: nothing to print is left in most of them.
+  const db = getDb(), froms = figures.flatMap((f) => f.files.map(([from]) => path.resolve(print, from))).sort()
+  for (const m of db.prepare("SELECT id, path FROM models WHERE missing_since IS NULL").all() as Array<{ id: number; path: string }>) {
+    if (froms.some((x) => x.startsWith(m.path + path.sep))) hollow(db, m)
+  }
+  return done
 }
 
 let running: Promise<number> | null = null
@@ -484,6 +576,8 @@ async function run(): Promise<number> {
       const r: Record<string, unknown> = { op: c.op, path: c.path }
       try {
         if (c.op === "duplicates") r.copies = await setCopiesAside(db)
+        else if (c.op === "assemble") { Object.assign(r, assemble(c.figures ?? [], file.replace(/\.json$/, ""))); await scanLibrary() }
+        else if (c.op === "scan") await scanLibrary()
         else if (c.op === "tidy") Object.assign(r, tidy(db, c.skip ?? []))
         else if (c.op === "restore") {
           const past = JSON.parse(readFileSync(path.join(path.dirname(full), `${path.basename(c.path ?? "")}.result.json`), "utf8")).results as Array<{ op: string; copies?: Copy[] }>

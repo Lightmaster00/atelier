@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.3 — December 28, 2026
+
+- Bulk corrections: `assemble` puts back together figures scattered over several folders, as an archive in several parts leaves them, and `scan` reads the folders again. A file already there, byte for byte, goes to `_doublons`.
+
 ## 0.9.2 — December 28, 2026
 
 - Names lose more of what the folder above already says: “Ellen Joe (ZZZ)”, “Shion (Tensei Slime)”, “Lady Liadrin - World of Warcraft”, and the shop or file remarks at the end.
