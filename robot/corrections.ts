@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type Database from "better-sqlite3"
 import { getDb } from "../shared/db"
@@ -26,11 +26,13 @@ import { organizeModel, scanning } from "./organize"
  *   { "op": "merge", "paths", "name", "creator"?, "license"? }
  *   { "op": "gather", "path", "from", "sub"? }  the files of `from` that `path` lacks join it
  *   { "op": "hold", "path", "name"?, "license"? }  back among the models to identify
+ *   { "op": "unpack", "path" }  a pack of figures, one folder each: creators read in the files
+ *   { "op": "tidy", "skip"?: ["functional"] }  files and pictures of no model go to `_restes`, empty folders go
  *   { "op": "duplicates" }
  *   { "op": "restore", "path": "<name>" }  brings back the copies set aside by <name>.json
  */
 interface Values { name?: string; creator?: string; license?: string; collection?: string }
-export interface Correction extends Values { op: string; path?: string; from?: string; sub?: string; paths?: string[]; items?: Record<string, Values | false> }
+export interface Correction extends Values { op: string; path?: string; from?: string; sub?: string; paths?: string[]; skip?: string[]; items?: Record<string, Values | false> }
 interface Row { id: number; path: string; name: string; category: string; license: string | null; creator: string | null; collection: string | null; held: number; mesh_count: number; total_size: number }
 
 const COLUMNS = "id, path, name, category, license, creator, collection, held, mesh_count, total_size"
@@ -61,18 +63,18 @@ async function set(db: Database.Database, m: Row, v: Values): Promise<string> {
 }
 
 /** Every sub-folder with meshes becomes a model of the same creator. */
-function split(db: Database.Database, m: Row, items: Record<string, Values | false> = {}): string[] {
+function split(db: Database.Database, m: Row, items: Record<string, Values | false> = {}, named = false): string[] {
   const licenses = (db.prepare("SELECT license FROM models WHERE license > '' AND missing_since IS NULL GROUP BY license ORDER BY COUNT(*) DESC").all() as Array<{ license: string }>).map((r) => r.license)
   const creator = knownCreator(m.creator) ?? ""
   const own = m.license && m.license !== "Original" ? m.license : ""
-  const made: string[] = []
+  const made: string[] = [], creators = knownCreators(db)
   for (const e of readdirSync(m.path, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith("."))) {
     const v = items[e.name] ?? items[e.name.normalize("NFC")] ?? {}
     const from = path.join(m.path, e.name)
     if (v === false || !listFiles(from).some((f) => MESH_EXTS.has(f.ext))) continue
-    const by = v.creator ?? creator
+    const by = v.creator ?? (creator || creatorInside(listFiles(from).map((f) => `${e.name}/${f.rel}`), creators) || "")
     const raw = dropName(e.name.replace(/^\d{4}\s*-\s*/, ""))
-    const license = v.license ?? (own || licenseIn(raw, licenses) || "Original")
+    const license = v.license ?? (named ? licenseIn(raw, licenses) ?? (own || "Original") : own || licenseIn(raw, licenses) || "Original")
     const name = v.name ?? cleanName(raw, { license, creator: by })
     if (!v.name && (saysNothing(name) || /^(bust|decals?|standard.*|print|sfw|nsfw|fdm|resin|extras?|bases?)$/i.test(name))) continue
     const target = destination({ category: m.category, path: from }, { name: folderName(name), creator: by || "Unknown Creator", license, collection: "Uncategorized" })
@@ -374,6 +376,89 @@ function hold(db: Database.Database, m: Row, v: Values): string {
   return to
 }
 
+const CONTENT = (f: { ext: string }) => MESH_EXTS.has(f.ext) || /^\.(zip|rar|7z)$/.test(f.ext)
+const PART = /^((gambody )?(sources? )?(fdm|fff|sla|sls|dlp|resin)\b.*|.*\b(fdm|fff|sla|sls)|(un|pre-?)?support(s|ed)?|presupp\w*|\d+[.,-]?\d* ?(mm|cm|scale|th)?|1[-_.:]\d+.*|parts?\b.*|body|head|base|arms?|legs?|torso|weapons?|helmet|files|images|pictures?|renders?|split|cut|full|one piece|merged|v\d+)$/i
+/** “Doom” with six figures in it: each folder becomes a model. Folders of parts are one model and stay. */
+function unpack(db: Database.Database, m: Row): { made: string[]; to?: string } {
+  // The only folder around everything is no level.
+  for (;;) {
+    const inside = readdirSync(m.path, { withFileTypes: true }).filter((e) => !e.name.startsWith("."))
+    const dirs = inside.filter((e) => e.isDirectory() && listFiles(path.join(m.path, e.name)).some(CONTENT))
+    if (dirs.length !== 1 || inside.some((e) => e.isFile() && CONTENT({ ext: path.extname(e.name).toLowerCase() }))) break
+    const only = path.join(m.path, dirs[0]!.name)
+    const next = readdirSync(only, { withFileTypes: true }).filter((e) => e.isDirectory() && listFiles(path.join(only, e.name)).some(CONTENT))
+    if (next.length < 2 || next.some((e) => PART.test(e.name.trim()))) break
+    for (const e of next) if (!existsSync(path.join(m.path, e.name))) renameSync(path.join(only, e.name), path.join(m.path, e.name))
+  }
+  const dirs = readdirSync(m.path, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".") && listFiles(path.join(m.path, e.name)).some(CONTENT))
+  if (dirs.length < 2 || dirs.some((e) => PART.test(e.name.trim()))) return { made: [] }
+  return { made: split(db, m, {}, true) }
+}
+
+/** Work somebody may want: never swept away, only reported. */
+const WORK = (f: { ext: string }) => CONTENT(f) || /^\.(step|stp|iges|igs|f3d|f3z|blend|scad|3dm|fcstd|sldprt|skp|dxf|lys|lyt|lychee|chitubox|ctb|cbddlp|goo|pwm\w*|gcode|bgcode|ztl|zpr|fbx|dae|tar|gz|tgz)$/.test(f.ext)
+const JUNK = /^(\.DS_Store|\._.*|Thumbs\.db|desktop\.ini)$/i
+
+/**
+ * Files and pictures of no model go to `_restes`, folders with nothing in them go.
+ * No file is deleted. Whatever holds 3D work and has no model is only named in `loose`.
+ */
+function tidy(db: Database.Database, skip: string[]): { aside: string[]; indexed: string[]; loose: string[]; empty: number } {
+  const aside: string[] = [], indexed: string[] = [], loose: string[] = []
+  let empty = 0
+  for (const root of [rootDir(), ...(config.identifyPath ? [path.resolve(config.identifyPath)] : [])]) {
+    const away = (full: string) => {
+      const wanted = path.join(path.dirname(rootDir()), "_restes", path.relative(root, full))
+      let to = wanted
+      for (let n = 2; existsSync(to); n++) to = `${wanted} (${n})`
+      mkdirSync(path.dirname(to), { recursive: true })
+      renameSync(full, to)
+      aside.push(path.relative(root, full))
+    }
+    const known = new Set((db.prepare("SELECT path FROM models WHERE missing_since IS NULL").all() as Array<{ path: string }>).map((r) => r.path))
+    const above = new Set<string>()
+    for (const p of known) for (let d = path.dirname(p); d.startsWith(root + path.sep) && !above.has(d); d = path.dirname(d)) above.add(d)
+    const walk = (dir: string, depth: number) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name)
+        if (e.name.startsWith(".") || known.has(full) || (depth === 0 && (skip.includes(e.name) || !e.isDirectory()))) continue
+        if (e.isFile()) {
+          if (JUNK.test(e.name)) continue
+          if (WORK({ ext: path.extname(e.name).toLowerCase() })) loose.push(path.relative(root, full))
+          else away(full)
+        } else if (e.isDirectory()) {
+          const files = listFiles(full)
+          if (above.has(full)) walk(full, depth + 1)
+          else if (!files.some(WORK)) {
+            if (holdsFiles(full)) away(full)
+            else empty += removeEmpty(full)
+          } else if (depth === 4 && root === rootDir() && files.some((f) => MESH_EXTS.has(f.ext))) { scanOne(full); indexed.push(path.relative(root, full)) }
+          else if (depth < 4) walk(full, depth + 1)
+          else loose.push(path.relative(root, full))
+        }
+      }
+    }
+    walk(root, 0)
+  }
+  return { aside, indexed, loose, empty }
+}
+
+/** Any file at all, hidden sheets included, but not what the system leaves behind. */
+const holdsFiles = (dir: string): boolean => readdirSync(dir, { withFileTypes: true })
+  .some((e) => e.isDirectory() ? holdsFiles(path.join(dir, e.name)) : !JUNK.test(e.name))
+
+/** Removes folders holding nothing but what the system leaves behind. rmdir refuses the others. */
+function removeEmpty(dir: string): number {
+  let n = 0
+  for (const e of readdirSync(dir, { withFileTypes: true }))
+    if (e.isDirectory()) n += removeEmpty(path.join(dir, e.name))
+  const left = readdirSync(dir)
+  if (!left.every((f) => JUNK.test(f))) return n
+  for (const f of left) rmSync(path.join(dir, f), { force: true })
+  rmdirSync(dir)
+  return n + 1
+}
+
 let running: Promise<number> | null = null
 export const correcting = () => running !== null
 export function applyCorrections(): Promise<number> {
@@ -399,6 +484,7 @@ async function run(): Promise<number> {
       const r: Record<string, unknown> = { op: c.op, path: c.path }
       try {
         if (c.op === "duplicates") r.copies = await setCopiesAside(db)
+        else if (c.op === "tidy") Object.assign(r, tidy(db, c.skip ?? []))
         else if (c.op === "restore") {
           const past = JSON.parse(readFileSync(path.join(path.dirname(full), `${path.basename(c.path ?? "")}.result.json`), "utf8")).results as Array<{ op: string; copies?: Copy[] }>
           Object.assign(r, restore(db, past.flatMap((x) => x.copies ?? [])))
@@ -407,6 +493,7 @@ async function run(): Promise<number> {
         else {
           const m = locate(db, c.path ?? "")
           if (c.op === "set") r.to = await set(db, m, c)
+          else if (c.op === "unpack") Object.assign(r, unpack(db, m))
           else if (c.op === "hold") r.to = hold(db, m, c)
           else if (c.op === "gather") {
             const source = locate(db, c.from ?? "")

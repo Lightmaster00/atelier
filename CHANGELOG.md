@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.2 — December 28, 2026
+
+- Names lose more of what the folder above already says: “Ellen Joe (ZZZ)”, “Shion (Tensei Slime)”, “Lady Liadrin - World of Warcraft”, and the shop or file remarks at the end.
+- “Avatar” (Cameron) and “Avatar (Airbender)” are two licenses again.
+- Bulk corrections: `unpack` turns a pack into one model per figure, and `tidy` sweeps the library. Files and pictures that belong to no model go to `_restes` beside the library, empty folders go. No file is deleted, and 3D files without a model are only reported.
+
 ## 0.9.1 — December 27, 2026
 
 - The robot asks for more proof. One part in common with a bundle no longer names a creator, nor does one signed figure in a folder of several; shops (CGTrader, Cults3D…) are no creators. What 0.9.0 had filed on such grounds goes back to the waiting folder at the first start.

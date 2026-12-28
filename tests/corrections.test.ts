@@ -238,3 +238,33 @@ test("a shop is no creator, a model can go back to the waiting folder", async ()
   const m = getDb().prepare("SELECT * FROM models WHERE name = 'Bike' AND missing_since IS NULL").get() as any
   assert.deepEqual([m.held, m.creator, m.path], [1, "Inconnu", path.join(waiting, "figures/Tron/Unknown Creator/Uncategorized/Bike")])
 })
+
+test("a pack is unpacked, a model in parts is not", async () => {
+  const pack = "figures/Diablo/Unknown Creator/Games/Diablo"
+  put(`${pack}/Diablo/Barbarian by Sanix3D/a.stl`, body(500), waiting); put(`${pack}/Diablo/Lilith/l.stl`, body(501), waiting)
+  put("figures/Diablo/Unknown Creator/Games/Tyrael/FDM/a.stl", body(502), waiting); put("figures/Diablo/Unknown Creator/Games/Tyrael/SLA/a.stl", body(503), waiting)
+  await scanLibrary()
+  const [a, b] = await correct([{ op: "unpack", path: `../a-identifier/${pack}` }, { op: "unpack", path: "../a-identifier/figures/Diablo/Unknown Creator/Games/Tyrael" }])
+  assert.equal(a.error, undefined); assert.equal(b.error, undefined)
+  assert.equal(a.made.length, 2); assert.deepEqual(b.made, [])
+  assert.ok(getDb().prepare("SELECT 1 FROM models WHERE name = 'Lilith' AND license = 'Diablo' AND missing_since IS NULL").get())
+})
+
+test("tidy moves leftovers, deletes no file, reports 3D work without a model", async () => {
+  put("figures/Tron/readme.txt", "hello"); put("figures/Tron/lost.stl", body(600)); put("figures/Tron/Nobody/Uncategorized/Renders/a.jpg")
+  put("figures/Tron/Gone/Uncategorized/Old/.meta3d.json", "{}")
+  put("figures/Tron/Void/Uncategorized/.DS_Store"); mkdirSync(path.join(root, "figures/Tron/Void/Uncategorized/Nothing"), { recursive: true })
+  put("functional/x/notes.txt", "mine"); put("figures/Tron/Slicer/Uncategorized/Job/plate.lys")
+  const before = (getDb().prepare("SELECT COUNT(*) n FROM models WHERE missing_since IS NULL").get() as any).n
+  const [r] = await correct([{ op: "tidy", skip: ["functional"] }])
+  assert.equal(r.error, undefined)
+  assert.ok(existsSync(path.join(root, "figures/Tron/lost.stl")) && r.loose.includes("figures/Tron/lost.stl"))
+  assert.ok(existsSync(path.join(root, "figures/Tron/Slicer/Uncategorized/Job/plate.lys")))
+  assert.ok(existsSync(path.join(root, "functional/x/notes.txt")))
+  for (const f of ["readme.txt", "Nobody/Uncategorized/Renders/a.jpg", "Gone/Uncategorized/Old/.meta3d.json"]) {
+    assert.ok(!existsSync(path.join(root, "figures/Tron", f)), f)
+  }
+  assert.ok(existsSync(path.join(base, "_restes/figures/Tron/readme.txt")))
+  assert.ok(!existsSync(path.join(root, "figures/Tron/Void")))
+  assert.equal((getDb().prepare("SELECT COUNT(*) n FROM models WHERE missing_since IS NULL").get() as any).n, before)
+})

@@ -9,18 +9,22 @@ const wordsOf = (s: string) => normalize(s).split(" ").filter(Boolean)
 
 /** Several spellings of one license. The most used one in the library wins. */
 const SAME = [
-  ["Alice au pays des merveilles", "Alice in Wonderland"], ["Avatar", "Avatar (Airbender)", "Avatar The Last Airbender"], ["DC Comics", "DC"], ["Marvel", "Marvel Comics", "MCU"],
+  ["Alice au pays des merveilles", "Alice in Wonderland"], ["Avatar (Airbender)", "Avatar The Last Airbender", "The Last Airbender"], ["DC Comics", "DC"], ["Marvel", "Marvel Comics", "MCU"],
   ["Devil May Cry", "Devil May Cry 3", "Devil May Cry 5", "DMC"], ["Donjons & Dragons", "DND", "D&D", "Dungeons and Dragons"], ["Final Fantasy", "FF7", "FF8", "FF9", "FF10", "FF12", "FF13", "FF14", "FF15", "FF16", "FFVII", "Final Fantasy VII"],
   ["Fire Emblem", "Fire Emblem Three Houses"], ["GTA", "Grand Theft Auto"], ["La Famille Addams", "The Addams Family"], ["Le Seigneur des Anneaux", "The Lord of the Rings", "Lord of the Rings", "LOTR"], ["League of Legends", "Arcane", "LoL"],
   ["Les Carnets de l'apothicaire", "The Apothecary Diaries"], ["Mega Man", "Mega Man X", "Megaman"], ["Metal Gear", "Metal Gear Solid", "Metal Gear Solid V"], ["Mythologie grecque", "Greek Mythology"], ["Mythologie égyptienne", "Egyptian Mythology"], ["Mythologie nordique", "Norse Mythology"],
   ["One Punch Man", "OPM"], ["Panty and Stocking", "Panty and Stocking with Garterbelt"], ["Pokémon", "Kanto", "Johto", "Hoenn", "Sinnoh"], ["Gushing Over Magical Girls", "Mahou Shoujo ni Akogarete"], ["Tortues Ninja", "TMNT", "Teenage Mutant Ninja Turtles"],
+  ["My Hero Academia", "MHA", "Boku no Hero Academia"], ["Attack on Titan", "AoT", "Shingeki no Kyojin"], ["Jujutsu Kaisen", "JJK", "Jujutso Kaisen", "Jujustsu Kaisen"], ["King of Fighters", "KOF", "The King of Fighters"], ["Super Mario", "Mario", "Mario Bros", "Super Mario Bros"],
+  ["The Legend of Zelda", "Zelda", "Legend of Zelda"], ["Sword Art Online", "SAO", "SwordArtOnline"], ["Zenless Zone Zero", "ZZZ"], ["Bakemonogatari", "Monogatari"], ["Evangelion", "Neon Genesis Evangelion"], ["Dragon Ball", "Dragon Ball Z", "Dragon Ball Super", "DBZ"],
+  ["Frieren", "Sousou No Frieren", "Frieren Beyond Journeys End", "Frieren Beyond Journey's End"], ["Cyberpunk", "Cyberpunk Edgerunners", "Cyberpunk 2077"], ["Warcraft", "World of Warcraft", "Warcraft III"], ["Senko-san", "The Helpful Fox Senko-san"], ["Dragon Maid", "Miss Kobayashis Dragon Maid"],
+  ["Persona", "Persona 3", "Persona 4", "Persona 5"], ["Roger Rabbit", "Who Framed Roger Rabbit"], ["Les Simpson", "The Simpsons"], ["Highschool of the Dead", "HS of the Dead"], ["Alita", "Alita Battle Angel", "Battle Angel Alita"], ["Pirates des Caraïbes", "Pirates of the Caribbean"], ["Baldur's Gate 3", "Baldurs Gate 3", "Baldurs Gate"], ["Scooby-Doo", "Scooby Doo"],
   ["Xenoblade Chronicles", "Xenoblade", "Xenoblade Chronicles 2", "Xenoblade Chronicles 3"], ["Warhammer 40K", "Warhammer 40000", "Warhammer"], ["Honkai", "Honkai Star Rail", "Honkai Impact"], ["Fate", "Fate Grand Order", "Fate Stay Night", "FGO"],
-  ["Konosuba", "KonoSuba"], ["Re:Zero", "Re Zero"], ["Tensura", "That Time I Got Reincarnated as a Slime"], ["NieR", "NieR Automata", "Nier Replicant"], ["Goddess of Victory: Nikke", "Nikke"], ["Clair Obscur: Expedition 33", "Clair Obscur", "Expedition 33", "Clair Obscure Expedition 33"],
+  ["Konosuba", "KonoSuba"], ["Re:Zero", "Re Zero"], ["Tensura", "That Time I Got Reincarnated as a Slime", "Tensei Slime", "Slime", "Tenshura"], ["NieR", "NieR Automata", "Nier Replicant"], ["Goddess of Victory: Nikke", "Nikke"], ["Clair Obscur: Expedition 33", "Clair Obscur", "Expedition 33", "Clair Obscure Expedition 33"],
 ]
 const groupOf = new Map(SAME.flatMap((g, i) => g.map((n) => [compact(n), i] as const)))
 /** License named in a text, under the spelling of the library. Its other names count: “from Arcane” is League of Legends. */
 export function licenseIn(text: string, licenses: string[]): string | null {
-  const t = ` ${normalize(text)} `, common = /^(control|portal|horizon|destiny|persona|original|dispatch|dawn|halo|hades|rocky|matrix|tron|saw|dune|fate|avatar|conan|firefly|it|300|spawn|alien|predator|bible|histoire|ca|sonic|nintendo|kanto|hoenn|johto|sinnoh)$/
+  const t = ` ${normalize(text)} `, common = /^(control|portal|horizon|destiny|persona|original|dispatch|dawn|halo|hades|rocky|matrix|tron|saw|dune|fate|avatar|conan|firefly|it|300|spawn|alien|predator|bible|histoire|ca|sonic|nintendo|kanto|hoenn|johto|sinnoh|slime)$/
   const names = licenses.filter((l) => l !== "Original").flatMap((l) => {
     const g = groupOf.get(compact(l))
     return [l, ...(g === undefined ? [] : SAME[g]!)].map((n) => ({ l, n: normalize(n) }))
@@ -88,7 +92,7 @@ export function cleanName(raw: string, ctx: { license?: string | null; creator?:
   let name = (inRange ? original.slice(shelf[0].length) : original).split(/\s*»\s*/).at(-1)!.replace(/(?<=\S)\+(?=\S)/g, " ")
     .replace(/\s*[-–—]\s*Google Drive\b.*$/i, "").replace(/(\p{L}['’])S\b/gu, "$1s")
     .replace(/\s*[([]?\bunsupported+\b[)\]]?\s*$/i, "")
-    .replace(/\s*[-–]?\s*\b(3d printing (model|figurine|miniature|kit)( assembly)?|for 3d printing( model)?|3d print(ing|able)? models?( v?\d+)?|3d printing|3d model|stls? for home|(files? )?for home|no ams multi-?parts?( 3mf)?|multi-?parts? and 3mf|fan ?art|HQ)\s*$/i, "")
+    .replace(/\s*[-–]?\s*\b(3d printing (model|figurine|miniature|kit)( assembly)?|for 3d printing( model)?|3d print(ing|able)? models?( v?\d+)?|3d printing|3d model|stls? for home|(files? )?for home|no ams multi-?parts?( 3mf)?|multi-?parts? and 3mf|fan ?art|HQ|cgtrader|cults ?3d|thingiverse|artstation|high[- ]poly|SLA ?-?DLP|repaired)\s*$/i, "")
   name = (name.trim() ? name : inRange ? original.slice(shelf[0].length) : original)
     .replace(/\s*[([]\s*([^()[\]]*?)\s*[)\]]/g, (all, inside: string) => {
       const parts = inside.split(/\s*[,/]\s*/)
@@ -129,8 +133,8 @@ export function cleanName(raw: string, ctx: { license?: string | null; creator?:
   name = withoutFranchise(name, license)
   name = name.replace(/\s+(3d (print|model)( ready)?|stl( files?)?)$/i, "").replace(/^[\s–,.-]+|[\s–,-]+$/g, "")
 
-  if (!compact(name)) name = original
-  if (VAGUE.test(name)) {
+  if (!compact(name) || /^\(.*\)$/.test(name)) name = original
+  if (VAGUE.test(name) && !isLicense(name)) {
     const context = [collectionLabel(ctx.collection, ctx), license].find((c) => c && compact(c) !== compact(name))
     if (context) name = `${context} - ${name}`
   }
