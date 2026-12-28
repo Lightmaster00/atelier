@@ -268,3 +268,21 @@ test("tidy moves leftovers, deletes no file, reports 3D work without a model", a
   assert.ok(!existsSync(path.join(root, "figures/Tron/Void")))
   assert.equal((getDb().prepare("SELECT COUNT(*) n FROM models WHERE missing_since IS NULL").get() as any).n, before)
 })
+
+test("figures in pieces are put back together", async () => {
+  const a = "a-identifier/figures/Avatar/Unknown Creator/Movies", b = "a-identifier/figures/Alien/Unknown Creator/Movies"
+  put("figures/Avatar/Unknown Creator/Movies/Avatar/Avatar/a.stl", body(700), waiting); put("figures/Avatar/Unknown Creator/Movies/Avatar/Alien/Queen/tail.stl", body(701), waiting)
+  put("figures/Avatar/Unknown Creator/Movies/Avatar/Alien/Queen/head.stl", body(702), waiting)
+  put("figures/Alien/Unknown Creator/Movies/Alien/Queen/head.stl", body(702), waiting); put("figures/Alien/Unknown Creator/Movies/Alien/Queen/left.stl", body(703), waiting); put("figures/Alien/Unknown Creator/Movies/Alien/Queen/right.stl", body(703), waiting)
+  await scanLibrary()
+  const [r] = await correct([{ op: "assemble", figures: [
+    { name: "Queen", license: "Alien", creator: "Sanix3D", files: [...["head", "left", "right"].map((n) => [`${b}/Alien/Queen/${n}.stl`, `${n}.stl`]), ...["tail", "head"].map((n) => [`${a}/Avatar/Alien/Queen/${n}.stl`, `${n}.stl`])] },
+    { name: "Avatar", license: "Avatar", files: [[`${a}/Avatar/Avatar/a.stl`, "a.stl"], ["../../etc/passwd", "x"]] },
+  ] }])
+  assert.equal(r.error, undefined)
+  assert.deepEqual([r.moved, r.copies, r.refused.length], [5, 1, 1])
+  assert.equal(at("figures/Alien/Sanix3D/Uncategorized/Queen").mesh_count, 4)
+  const held = getDb().prepare("SELECT * FROM models WHERE name = 'Avatar' AND missing_since IS NULL").all() as any[]
+  assert.deepEqual(held.map((m) => [m.held, m.path]), [[1, path.join(waiting, "figures/Avatar/Unknown Creator/Uncategorized/Avatar")]])
+  assert.ok(existsSync(path.join(base, "_doublons", a, "Avatar/Alien/Queen/head.stl")))
+})
