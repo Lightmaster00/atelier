@@ -2,9 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
-## 0.9.3 — December 28, 2026
+## 0.9.4 — December 28, 2026
+
+0.9.3 was published by mistake before its changes were in: it is 0.9.2 under another number.
 
 - Bulk corrections: `assemble` puts back together figures scattered over several folders, as an archive in several parts leaves them, and `scan` reads the folders again. A file already there, byte for byte, goes to `_doublons`.
+- A dependency with a known vulnerability (node-forge) is updated.
 
 ## 0.9.2 — December 28, 2026
 
