@@ -286,3 +286,18 @@ test("figures in pieces are put back together", async () => {
   assert.deepEqual(held.map((m) => [m.held, m.path]), [[1, path.join(waiting, "figures/Avatar/Unknown Creator/Uncategorized/Avatar")]])
   assert.ok(existsSync(path.join(base, "_doublons", a, "Avatar/Alien/Queen/head.stl")))
 })
+
+test("photos found elsewhere join a model, and the files of the models are listed", async () => {
+  put("tabletop/Original/Maker/Pack/Emil/emil.stl", body(800)); await scanLibrary()
+  for (const [f, n] of [["emil_01.jpg", 60], ["emil_02.jpg", 60], ["emil.stl", 800]] as const) {
+    mkdirSync(path.join(base, "_restes/Pack"), { recursive: true }); writeFileSync(path.join(base, "_restes/Pack", f), f.endsWith("stl") ? body(n) : `photo ${f}`)
+  }
+  const [a, l] = await correct([
+    { op: "adopt", path: "tabletop/Original/Maker/Pack/Emil", files: [["_restes/Pack/emil_01.jpg", "emil_01.jpg"], ["_restes/Pack/emil_02.jpg", "../out.jpg"], ["_restes/Pack/emil.stl", "copy.stl"], ["_restes/Pack/none.jpg", "none.jpg"]] },
+    { op: "list", path: "parts/tabletop" },
+  ])
+  assert.deepEqual([a.error, a.moved, a.copies, a.absent.length, a.refused.length], [undefined, 1, 1, 1, 1])
+  assert.ok(existsSync(path.join(base, "_restes/Pack/emil.stl")) && existsSync(path.join(base, "_restes/Pack/emil_02.jpg")))
+  const mine = Object.entries(l.models).find(([k]) => k.endsWith("Pack/Emil")) as [string, Array<[string, number]>]
+  assert.deepEqual(mine[1].map(([f]) => f).sort(), ["emil.stl", "emil_01.jpg"])
+})
