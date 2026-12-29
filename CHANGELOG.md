@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.7 — December 29, 2026
+
+- Bulk corrections: `adopt` also takes parts that sit in another model by mistake. A part the right model already has goes to `_doublons`, and a model left with nothing to print is put away.
+
 ## 0.9.6 — December 29, 2026
 
 - Bulk corrections: a part shared by two versions of a figure (filament and resin) stays in both. `assemble` used to keep one and send the other to `_doublons`; `adopt` brings such parts back.

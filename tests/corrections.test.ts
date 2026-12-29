@@ -313,3 +313,19 @@ test("a part shared by two versions of a figure stays in both", async () => {
   const [a] = await correct([{ op: "adopt", path: "figures/Dune/Somebody/Uncategorized/Worm", files: [[`_doublons/${from.replace("Worm", "Again")}/FDM/base.stl`, "SLS/base.stl"]] }])
   assert.deepEqual([a.error, a.moved], [undefined, 1])
 })
+
+test("parts lost in another model go back to theirs, copies aside", async () => {
+  put("figures/Speedway/Somebody/Uncategorized/Cycle/FDM/wheel.stl", body(700))
+  put("figures/Speedway/Somebody/Uncategorized/Cycle/FDM/seat.stl", body(710))
+  put("figures/Speedway/Somebody/Uncategorized/Disc/Cycle/FDM/wheel.stl", body(700))
+  put("figures/Speedway/Somebody/Uncategorized/Disc/Cycle/FDM/lamp.stl", body(720))
+  put("figures/Speedway/Somebody/Uncategorized/Disc/disc.stl", body(730))
+  put("figures/Speedway/Somebody/Uncategorized/Lost/wheel.stl", body(700))
+  await scanLibrary()
+  const from = "parts/figures/Speedway/Somebody/Uncategorized"
+  const [r] = await correct([{ op: "adopt", path: "figures/Speedway/Somebody/Uncategorized/Cycle", files: [
+    [`${from}/Disc/Cycle/FDM/wheel.stl`, "FDM/wheel.stl"], [`${from}/Disc/Cycle/FDM/lamp.stl`, "FDM/lamp.stl"], [`${from}/Lost/wheel.stl`, "FDM/wheel.stl"]] }])
+  assert.deepEqual([r.error, r.moved, r.copies, r.refused], [undefined, 1, 2, []])
+  const models = getDb().prepare("SELECT path FROM models WHERE missing_since IS NULL AND path LIKE '%/Speedway/%' ORDER BY path").all() as Array<{ path: string }>
+  assert.deepEqual(models.map((m) => path.basename(m.path)), ["Cycle", "Disc"])
+})
