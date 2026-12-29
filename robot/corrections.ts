@@ -196,7 +196,7 @@ function gather(db: Database.Database, target: Row, source: Row, sub = ""): { mo
 }
 
 /** Files from beside the library into a model that exists: its photos found elsewhere, a part left behind. */
-function adopt(db: Database.Database, m: Row, files: Array<[string, string]>): { moved: number; copies: number; absent: string[]; refused: string[] } {
+async function adopt(db: Database.Database, m: Row, files: Array<[string, string]>): Promise<{ moved: number; copies: number; absent: string[]; refused: string[] }> {
   const print = path.dirname(rootDir()), r = { moved: 0, copies: 0, absent: [] as string[], refused: [] as string[] }
   const aside = path.join(print, "_doublons"), left = new Set<string>()
   const put = (file: string, wanted: string) => {
@@ -206,16 +206,22 @@ function adopt(db: Database.Database, m: Row, files: Array<[string, string]>): {
     mkdirSync(path.dirname(to), { recursive: true })
     renameSync(file, to)
     left.add(file)
+    return to
   }
+  // Read once: a big model has thousands of files, and so has the list.
+  const place = (file: string, size: number) => `${path.dirname(file)}\0${size}`, there = new Map<string, string[]>()
+  const note = (file: string, size: number) => there.set(place(file, size), [...(there.get(place(file, size)) ?? []), file])
+  for (const f of listFiles(m.path)) note(path.join(m.path, f.rel), f.size)
   for (const [from, rel] of files) {
+    await sleep() // the pages must still answer
     try {
       const file = [from, from.normalize("NFC"), from.normalize("NFD")].map((f) => path.resolve(print, f)).find((f) => f.startsWith(print + path.sep) && existsSync(f))
       if (!file) { r.absent.push(from); continue }
       const wanted = path.resolve(m.path, rel)
       if (!wanted.startsWith(m.path + path.sep) || file.startsWith(m.path + path.sep)) throw new Error("not a place for it")
-      const { size } = statSync(file), same = listFiles(m.path).filter((f) => f.size === size && path.dirname(path.join(m.path, f.rel)) === path.dirname(wanted)) // the resin version may share a part with the other
-      if (same.length) { const h = content(file); if (same.some((f) => content(path.join(m.path, f.rel)) === h)) { r.copies++; if ([rootDir(), config.identifyPath && path.resolve(config.identifyPath)].some((x) => x && file.startsWith(x + path.sep))) put(file, path.join(aside, path.relative(print, file))); continue } }
-      put(file, wanted)
+      const { size } = statSync(file), same = there.get(place(wanted, size)) ?? [] // the resin version may share a part with the other
+      if (same.length) { const h = content(file); if (same.some((f) => content(f) === h)) { r.copies++; if ([rootDir(), config.identifyPath && path.resolve(config.identifyPath)].some((x) => x && file.startsWith(x + path.sep))) put(file, path.join(aside, path.relative(print, file))); continue } }
+      note(put(file, wanted), size)
       r.moved++
     } catch (err) { r.refused.push(`${from}: ${(err as Error).message}`) }
   }
@@ -539,7 +545,7 @@ export interface Figure { name: string; license: string; creator?: string; categ
  * copy of the figure it belongs to, as two versions of one copy may share a part.
  * Can be run again after a stop.
  */
-function assemble(figures: Figure[], stage: string): { placed: string[]; moved: number; copies: number; absent: number; refused: string[] } {
+async function assemble(figures: Figure[], stage: string): Promise<{ placed: string[]; moved: number; copies: number; absent: number; refused: string[] }> {
   if (!config.identifyPath) throw new Error("no waiting folder")
   const print = path.dirname(rootDir()), waiting = path.resolve(config.identifyPath)
   const inside = (rel: string) => { const full = path.resolve(print, rel); if (!full.startsWith(print + path.sep)) throw new Error(`outside the library: ${rel}`); return full }
@@ -553,10 +559,11 @@ function assemble(figures: Figure[], stage: string): { placed: string[]; moved: 
     renameSync(from, to)
     return to
   }
-  figures.forEach((f, i) => {
+  for (const [i, f] of figures.entries()) {
     const home = path.join(work, String(i)), bySize = new Map<number, string[]>(), origin = new Map<string, string>()
     if (existsSync(home)) for (const x of listFiles(home)) bySize.set(x.size, [...(bySize.get(x.size) ?? []), path.join(home, x.rel)])
     for (const [from, rel, source] of f.files) {
+      await sleep()
       try {
         // Accents are not always written the same way from one computer to another.
         const file = [from, from.normalize("NFC"), from.normalize("NFD")].map(inside).find((x) => existsSync(x)) ?? inside(from), wanted = path.resolve(home, rel)
@@ -570,12 +577,13 @@ function assemble(figures: Figure[], stage: string): { placed: string[]; moved: 
         done.moved++
       } catch (err) { done.refused.push(`${from}: ${(err as Error).message}`) }
     }
-  })
+  }
   // All the sources have left: what remains where a figure goes is an old sheet or a photo.
-  figures.forEach((f, i) => {
+  for (const [i, f] of figures.entries()) {
     const home = path.join(work, String(i))
+    await sleep()
     try {
-      if (!existsSync(home) || !listFiles(home).length) return
+      if (!existsSync(home) || !listFiles(home).length) continue
       const creator = f.creator || "", category = f.category ?? "figures", collection = folderName(f.collection || "Uncategorized")
       const base = creator ? path.dirname(destination({ category, path: home }, { name: folderName(f.name), creator, license: f.license, collection }))
         : path.join(waiting, folderName(category), folderName(f.license), "Unknown Creator", collection)
@@ -591,7 +599,7 @@ function assemble(figures: Figure[], stage: string): { placed: string[]; moved: 
       handOver(to)
       done.placed.push(path.relative(print, to))
     } catch (err) { done.refused.push(`${f.name}: ${(err as Error).message}`) }
-  })
+  }
   pruneEmpty(work, print)
   // The folders they came from: nothing to print is left in most of them.
   const db = getDb(), froms = figures.flatMap((f) => f.files.map(([from]) => path.resolve(print, from))).sort()
@@ -626,7 +634,7 @@ async function run(): Promise<number> {
       const r: Record<string, unknown> = { op: c.op, path: c.path }
       try {
         if (c.op === "duplicates") r.copies = await setCopiesAside(db)
-        else if (c.op === "assemble") { Object.assign(r, assemble(c.figures ?? [], file.replace(/\.json$/, ""))); await scanLibrary() }
+        else if (c.op === "assemble") { Object.assign(r, await assemble(c.figures ?? [], file.replace(/\.json$/, ""))); await scanLibrary() }
         else if (c.op === "scan") await scanLibrary()
         else if (c.op === "list") r.models = list(db, c.path ?? "")
         else if (c.op === "tidy") Object.assign(r, tidy(db, c.skip ?? []))
@@ -640,7 +648,7 @@ async function run(): Promise<number> {
           if (c.op === "set") r.to = await set(db, m, c)
           else if (c.op === "unpack") Object.assign(r, unpack(db, m))
           else if (c.op === "hold") r.to = hold(db, m, c)
-          else if (c.op === "adopt") Object.assign(r, adopt(db, m, c.files ?? []))
+          else if (c.op === "adopt") Object.assign(r, await adopt(db, m, c.files ?? []))
           else if (c.op === "gather") {
             const source = locate(db, c.from ?? "")
             if (m.held || source.held) throw new Error("only for models of the library")

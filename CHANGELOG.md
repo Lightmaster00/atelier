@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.9 — December 29, 2026
+
+- Atelier keeps answering while bulk corrections run, and models with thousands of files are merged much faster.
+
 ## 0.9.8 — December 29, 2026
 
 - Bulk corrections: a figure put together by `assemble` can join a collection, so a yearly bundle can be cut into its figures, month by month.
