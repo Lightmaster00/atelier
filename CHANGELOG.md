@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.8 — December 29, 2026
+
+- Bulk corrections: a figure put together by `assemble` can join a collection, so a yearly bundle can be cut into its figures, month by month.
+
 ## 0.9.7 — December 29, 2026
 
 - Bulk corrections: `adopt` also takes parts that sit in another model by mistake. A part the right model already has goes to `_doublons`, and a model left with nothing to print is put away.
