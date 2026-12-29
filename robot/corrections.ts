@@ -204,7 +204,7 @@ function adopt(db: Database.Database, m: Row, files: Array<[string, string]>): {
       if (!file) { r.absent.push(from); continue }
       const wanted = path.resolve(m.path, rel), ext = path.extname(rel)
       if (!wanted.startsWith(m.path + path.sep) || file.startsWith(m.path + path.sep)) throw new Error("not a place for it")
-      const { size } = statSync(file), same = listFiles(m.path).filter((f) => f.size === size)
+      const { size } = statSync(file), same = listFiles(m.path).filter((f) => f.size === size && path.dirname(path.join(m.path, f.rel)) === path.dirname(wanted)) // the resin version may share a part with the other
       if (same.length) { const h = content(file); if (same.some((f) => content(path.join(m.path, f.rel)) === h)) { r.copies++; continue } }
       let to = wanted
       for (let n = 2; existsSync(to); n++) to = `${wanted.slice(0, wanted.length - ext.length)} (${n})${ext}`
@@ -517,13 +517,15 @@ function removeEmpty(dir: string): number {
   return n + 1
 }
 
-export interface Figure { name: string; license: string; creator?: string; category?: string; files: Array<[string, string]> }
+export interface Figure { name: string; license: string; creator?: string; category?: string; files: Array<[string, string, string?]> }
 /**
  * Figures scattered over several folders, as an archive in several parts leaves
  * them: each file is named, with its place in the figure. Everything is first put
  * together next to the library, then each figure takes its place, signed ones in
  * the library, the others among the models to identify. A file already in the
- * figure, byte for byte, goes to `_doublons`. Can be run again after a stop.
+ * figure, byte for byte, goes to `_doublons`; the third value of a file says which
+ * copy of the figure it belongs to, as two versions of one copy may share a part.
+ * Can be run again after a stop.
  */
 function assemble(figures: Figure[], stage: string): { placed: string[]; moved: number; copies: number; absent: number; refused: string[] } {
   if (!config.identifyPath) throw new Error("no waiting folder")
@@ -542,17 +544,17 @@ function assemble(figures: Figure[], stage: string): { placed: string[]; moved: 
   figures.forEach((f, i) => {
     const home = path.join(work, String(i)), bySize = new Map<number, string[]>(), origin = new Map<string, string>()
     if (existsSync(home)) for (const x of listFiles(home)) bySize.set(x.size, [...(bySize.get(x.size) ?? []), path.join(home, x.rel)])
-    for (const [from, rel] of f.files) {
+    for (const [from, rel, source] of f.files) {
       try {
         // Accents are not always written the same way from one computer to another.
         const file = [from, from.normalize("NFC"), from.normalize("NFD")].map(inside).find((x) => existsSync(x)) ?? inside(from), wanted = path.resolve(home, rel)
         if (!wanted.startsWith(home + path.sep)) throw new Error("outside the figure")
         if (!existsSync(file)) { done.absent++; continue }
-        const { size } = statSync(file), same = size ? (bySize.get(size) ?? []).filter((o) => origin.get(o) !== path.dirname(file)) : [] // twins of one folder are two parts
+        const { size } = statSync(file), same = size ? (bySize.get(size) ?? []).filter((o) => origin.get(o) !== (source ?? path.dirname(file))) : [] // twins of one source are two parts
         if (same.length) { const h = content(file); if (same.some((o) => content(o) === h)) { put(file, path.join(print, "_doublons", from.replace(/^(\.\.\/)+/, ""))); done.copies++; continue } }
         const to = put(file, wanted)
         bySize.set(size, [...(bySize.get(size) ?? []), to])
-        origin.set(to, path.dirname(file))
+        origin.set(to, source ?? path.dirname(file))
         done.moved++
       } catch (err) { done.refused.push(`${from}: ${(err as Error).message}`) }
     }

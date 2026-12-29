@@ -301,3 +301,15 @@ test("photos found elsewhere join a model, and the files of the models are liste
   const mine = Object.entries(l.models).find(([k]) => k.endsWith("Pack/Emil")) as [string, Array<[string, number]>]
   assert.deepEqual(mine[1].map(([f]) => f).sort(), ["emil.stl", "emil_01.jpg"])
 })
+
+test("a part shared by two versions of a figure stays in both", async () => {
+  const from = "a-identifier/figures/Dune/Unknown Creator/Pack/Worm"
+  for (const v of ["FDM", "SLA"]) put(`figures/Dune/Unknown Creator/Pack/Worm/${v}/base.stl`, body(900), waiting)
+  put("figures/Dune/Unknown Creator/Pack/Again/FDM/base.stl", body(900), waiting)
+  await scanLibrary()
+  const [r] = await correct([{ op: "assemble", figures: [{ name: "Worm", license: "Dune", creator: "Somebody", files: [
+    [`${from}/FDM/base.stl`, "FDM/base.stl", "worm"], [`${from}/SLA/base.stl`, "SLA/base.stl", "worm"], [`${from.replace("Worm", "Again")}/FDM/base.stl`, "FDM/base.stl", "again"]] }] }])
+  assert.deepEqual([r.error, r.moved, r.copies], [undefined, 2, 1])
+  const [a] = await correct([{ op: "adopt", path: "figures/Dune/Somebody/Uncategorized/Worm", files: [[`_doublons/${from.replace("Worm", "Again")}/FDM/base.stl`, "SLS/base.stl"]] }])
+  assert.deepEqual([a.error, a.moved], [undefined, 1])
+})
