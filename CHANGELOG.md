@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.5 — December 29, 2026
+
+- Bulk corrections: `adopt` moves photos or parts found elsewhere into a model, and `list` gives the files of every model without walking the disks over the network.
+
 ## 0.9.4 — December 28, 2026
 
 0.9.3 was published by mistake before its changes were in: it is 0.9.2 under another number.
