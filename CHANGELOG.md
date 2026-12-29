@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.6 — December 29, 2026
+
+- Bulk corrections: a part shared by two versions of a figure (filament and resin) stays in both. `assemble` used to keep one and send the other to `_doublons`; `adopt` brings such parts back.
+
 ## 0.9.5 — December 29, 2026
 
 - Bulk corrections: `adopt` moves photos or parts found elsewhere into a model, and `list` gives the files of every model without walking the disks over the network.
