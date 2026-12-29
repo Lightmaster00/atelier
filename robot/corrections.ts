@@ -198,20 +198,32 @@ function gather(db: Database.Database, target: Row, source: Row, sub = ""): { mo
 /** Files from beside the library into a model that exists: its photos found elsewhere, a part left behind. */
 function adopt(db: Database.Database, m: Row, files: Array<[string, string]>): { moved: number; copies: number; absent: string[]; refused: string[] } {
   const print = path.dirname(rootDir()), r = { moved: 0, copies: 0, absent: [] as string[], refused: [] as string[] }
+  const aside = path.join(print, "_doublons"), left = new Set<string>()
+  const put = (file: string, wanted: string) => {
+    let to = wanted
+    const ext = path.extname(wanted)
+    for (let n = 2; existsSync(to); n++) to = `${wanted.slice(0, wanted.length - ext.length)} (${n})${ext}`
+    mkdirSync(path.dirname(to), { recursive: true })
+    renameSync(file, to)
+    left.add(file)
+  }
   for (const [from, rel] of files) {
     try {
       const file = [from, from.normalize("NFC"), from.normalize("NFD")].map((f) => path.resolve(print, f)).find((f) => f.startsWith(print + path.sep) && existsSync(f))
       if (!file) { r.absent.push(from); continue }
-      const wanted = path.resolve(m.path, rel), ext = path.extname(rel)
+      const wanted = path.resolve(m.path, rel)
       if (!wanted.startsWith(m.path + path.sep) || file.startsWith(m.path + path.sep)) throw new Error("not a place for it")
       const { size } = statSync(file), same = listFiles(m.path).filter((f) => f.size === size && path.dirname(path.join(m.path, f.rel)) === path.dirname(wanted)) // the resin version may share a part with the other
-      if (same.length) { const h = content(file); if (same.some((f) => content(path.join(m.path, f.rel)) === h)) { r.copies++; continue } }
-      let to = wanted
-      for (let n = 2; existsSync(to); n++) to = `${wanted.slice(0, wanted.length - ext.length)} (${n})${ext}`
-      mkdirSync(path.dirname(to), { recursive: true })
-      renameSync(file, to)
+      if (same.length) { const h = content(file); if (same.some((f) => content(path.join(m.path, f.rel)) === h)) { r.copies++; if ([rootDir(), config.identifyPath && path.resolve(config.identifyPath)].some((x) => x && file.startsWith(x + path.sep))) put(file, path.join(aside, path.relative(print, file))); continue } }
+      put(file, wanted)
       r.moved++
     } catch (err) { r.refused.push(`${from}: ${(err as Error).message}`) }
+  }
+  // The models they came from: read again, or gone when nothing is left to print.
+  for (const o of db.prepare("SELECT id, path FROM models WHERE missing_since IS NULL AND id != ?").all(m.id) as Array<{ id: number; path: string }>) {
+    if (![...left].some((x) => x.startsWith(o.path + path.sep))) continue
+    hollow(db, o)
+    if (existsSync(o.path) && o.path.startsWith(rootDir() + path.sep)) scanOne(o.path)
   }
   handOver(m.path)
   if (!m.held) { scanOne(m.path); db.prepare("UPDATE models SET organized_at = NULL WHERE id = ?").run(m.id) }
