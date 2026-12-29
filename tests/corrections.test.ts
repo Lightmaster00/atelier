@@ -329,3 +329,12 @@ test("parts lost in another model go back to theirs, copies aside", async () => 
   const models = getDb().prepare("SELECT path FROM models WHERE missing_since IS NULL AND path LIKE '%/Speedway/%' ORDER BY path").all() as Array<{ path: string }>
   assert.deepEqual(models.map((m) => path.basename(m.path)), ["Cycle", "Disc"])
 })
+
+test("the figures of a bundle join their collection", async () => {
+  put("tabletop/Original/Somebody/Uncategorized/Bundle/01 Caves/Enemies/Troll/32mm/troll.stl", body(800))
+  put("tabletop/Original/Somebody/Uncategorized/Bundle/01 Caves/Enemies/Rat/32mm/rat.stl", body(810))
+  await scanLibrary()
+  const from = "parts/tabletop/Original/Somebody/Uncategorized/Bundle/01 Caves/Enemies"
+  const [r] = await correct([{ op: "assemble", figures: ["Troll", "Rat"].map((name) => ({ name, license: "Original", creator: "Somebody", category: "tabletop", collection: "Caves", files: [[`${from}/${name}/32mm/${name.toLowerCase()}.stl`, `32mm/${name.toLowerCase()}.stl`]] as Array<[string, string]> })) }])
+  assert.deepEqual([r.error, r.placed, r.refused], [undefined, ["parts/tabletop/Original/Somebody/Caves/Troll", "parts/tabletop/Original/Somebody/Caves/Rat"], []])
+})

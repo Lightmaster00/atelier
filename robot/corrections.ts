@@ -27,7 +27,7 @@ import { organizeModel, scanning } from "./organize"
  *   { "op": "gather", "path", "from", "sub"? }  the files of `from` that `path` lacks join it
  *   { "op": "hold", "path", "name"?, "license"? }  back among the models to identify
  *   { "op": "unpack", "path" }  a pack of figures, one folder each: creators read in the files
- *   { "op": "assemble", "figures": [{ "name", "license", "creator"?, "files": [[from, to]] }] }  figures in pieces, paths beside the library
+ *   { "op": "assemble", "figures": [{ "name", "license", "creator"?, "collection"?, "category"?, "files": [[from, to]] }] }  figures in pieces, paths beside the library
  *   { "op": "adopt", "path", "files": [[from, to]] }  photos or parts found elsewhere join a model
  *   { "op": "list", "path": "parts/figures" }  the files of every model under a folder, beside the library
  *   { "op": "scan" }  reads the folders again now
@@ -529,7 +529,7 @@ function removeEmpty(dir: string): number {
   return n + 1
 }
 
-export interface Figure { name: string; license: string; creator?: string; category?: string; files: Array<[string, string, string?]> }
+export interface Figure { name: string; license: string; creator?: string; category?: string; collection?: string; files: Array<[string, string, string?]> }
 /**
  * Figures scattered over several folders, as an archive in several parts leaves
  * them: each file is named, with its place in the figure. Everything is first put
@@ -576,9 +576,9 @@ function assemble(figures: Figure[], stage: string): { placed: string[]; moved: 
     const home = path.join(work, String(i))
     try {
       if (!existsSync(home) || !listFiles(home).length) return
-      const creator = f.creator || "", category = f.category ?? "figures"
-      const base = creator ? path.dirname(destination({ category, path: home }, { name: folderName(f.name), creator, license: f.license, collection: "Uncategorized" }))
-        : path.join(waiting, folderName(category), folderName(f.license), "Unknown Creator", "Uncategorized")
+      const creator = f.creator || "", category = f.category ?? "figures", collection = folderName(f.collection || "Uncategorized")
+      const base = creator ? path.dirname(destination({ category, path: home }, { name: folderName(f.name), creator, license: f.license, collection }))
+        : path.join(waiting, folderName(category), folderName(f.license), "Unknown Creator", collection)
       let to = path.join(base, folderName(f.name))
       for (let n = 2; existsSync(to); n++) {
         if (!listFiles(to).some(CONTENT)) { put(to, path.join(print, "_restes", path.relative(print, to))); break }
@@ -586,7 +586,7 @@ function assemble(figures: Figure[], stage: string): { placed: string[]; moved: 
       }
       const name = path.basename(to) === folderName(f.name) ? f.name : path.basename(to)
       const meta = readMeta(home) ?? { version: 1 as const, locks: {} }
-      saveMeta(home, { ...meta, license: f.license, creator: creator || UNKNOWN_CREATOR, web: { name, creator: creator || undefined, license: f.license, collection: "Uncategorized", by: "user", at: new Date().toISOString().slice(0, 10) } })
+      saveMeta(home, { ...meta, license: f.license, creator: creator || UNKNOWN_CREATOR, web: { name, creator: creator || undefined, license: f.license, collection, by: "user", at: new Date().toISOString().slice(0, 10) } })
       moveFolder(home, to)
       handOver(to)
       done.placed.push(path.relative(print, to))
