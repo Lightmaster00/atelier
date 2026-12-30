@@ -653,7 +653,7 @@ const stale = new Set<string>()
 async function refresh() {
   for (const dir of stale) {
     stale.delete(dir)
-    if (existsSync(dir)) scanOne(dir)
+    try { if (existsSync(dir)) scanOne(dir) } catch (err) { console.error(`[robot] ${dir}:`, (err as Error).message) }
     await sleep()
   }
 }
