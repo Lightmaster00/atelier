@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.10 — December 30, 2026
+
+- Bulk corrections: `aside` takes files out of their models, supported versions for one, to a folder beside the library. A model always keeps something to print, and nothing is deleted.
+- Bulk corrections: a big pack shared out between many models is read again once, at the end, not after each of them.
+
 ## 0.9.9 — December 29, 2026
 
 - Atelier keeps answering while bulk corrections run, and models with thousands of files are merged much faster.

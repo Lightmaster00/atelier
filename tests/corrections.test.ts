@@ -338,3 +338,20 @@ test("the figures of a bundle join their collection", async () => {
   const [r] = await correct([{ op: "assemble", figures: ["Troll", "Rat"].map((name) => ({ name, license: "Original", creator: "Somebody", category: "tabletop", collection: "Caves", files: [[`${from}/${name}/32mm/${name.toLowerCase()}.stl`, `32mm/${name.toLowerCase()}.stl`]] as Array<[string, string]> })) }])
   assert.deepEqual([r.error, r.placed, r.refused], [undefined, ["parts/tabletop/Original/Somebody/Caves/Troll", "parts/tabletop/Original/Somebody/Caves/Rat"], []])
 })
+
+test("supported versions leave the models, never the last thing to print", async () => {
+  const a = "parts/figures/Resin/Somebody/Uncategorized/Knight", b = "parts/figures/Resin/Somebody/Uncategorized/Only"
+  put("figures/Resin/Somebody/Uncategorized/Knight/STL/body.stl", body(900))
+  put("figures/Resin/Somebody/Uncategorized/Knight/Presupport/body.stl", body(910))
+  put("figures/Resin/Somebody/Uncategorized/Knight/Presupport/body.lys", body(920))
+  put("figures/Resin/Somebody/Uncategorized/Only/Presupport/body.stl", body(930))
+  await scanLibrary()
+  const [r] = await correct([{ op: "aside", to: "_presupported", files: [`${a}/Presupport/body.stl`, `${a}/Presupport/body.lys`, `${a}/none.stl`, `${b}/Presupport/body.stl`, "../out.stl"] }])
+  assert.deepEqual([r.error, r.moved, r.absent, r.refused], [undefined, 2, [`${a}/none.stl`, "../out.stl"], [`${b}/Presupport/body.stl: nothing else to print`]])
+  assert.ok(existsSync(path.join(base, "_presupported", a, "Presupport/body.lys")))
+  assert.ok(!existsSync(path.join(base, a, "Presupport")))
+  assert.ok(existsSync(path.join(base, b, "Presupport/body.stl")))
+  const [bad] = await correct([{ op: "aside", to: "../elsewhere", files: [`${a}/STL/body.stl`] }])
+  assert.ok(bad.error)
+  assert.ok(existsSync(path.join(base, a, "STL/body.stl")))
+})

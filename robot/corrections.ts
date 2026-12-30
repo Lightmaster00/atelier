@@ -29,6 +29,7 @@ import { organizeModel, scanning } from "./organize"
  *   { "op": "unpack", "path" }  a pack of figures, one folder each: creators read in the files
  *   { "op": "assemble", "figures": [{ "name", "license", "creator"?, "collection"?, "category"?, "files": [[from, to]] }] }  figures in pieces, paths beside the library
  *   { "op": "adopt", "path", "files": [[from, to]] }  photos or parts found elsewhere join a model
+ *   { "op": "aside", "files": [path], "to": "_presupported" }  files of models go to a folder beside the library; a model keeps something to print
  *   { "op": "list", "path": "parts/figures" }  the files of every model under a folder, beside the library
  *   { "op": "scan" }  reads the folders again now
  *   { "op": "tidy", "skip"?: ["functional"] }  files and pictures of no model go to `_restes`, empty folders go
@@ -36,7 +37,7 @@ import { organizeModel, scanning } from "./organize"
  *   { "op": "restore", "path": "<name>" }  brings back the copies set aside by <name>.json
  */
 interface Values { name?: string; creator?: string; license?: string; collection?: string }
-export interface Correction extends Values { op: string; path?: string; from?: string; sub?: string; paths?: string[]; skip?: string[]; figures?: Figure[]; files?: Array<[string, string]>; items?: Record<string, Values | false> }
+export interface Correction extends Values { op: string; path?: string; from?: string; to?: string; sub?: string; paths?: string[]; skip?: string[]; figures?: Figure[]; files?: Array<[string, string] | string>; items?: Record<string, Values | false> }
 interface Row { id: number; path: string; name: string; category: string; license: string | null; creator: string | null; collection: string | null; held: number; mesh_count: number; total_size: number }
 
 const COLUMNS = "id, path, name, category, license, creator, collection, held, mesh_count, total_size"
@@ -229,10 +230,10 @@ async function adopt(db: Database.Database, m: Row, files: Array<[string, string
   for (const o of db.prepare("SELECT id, path FROM models WHERE missing_since IS NULL AND id != ?").all(m.id) as Array<{ id: number; path: string }>) {
     if (![...left].some((x) => x.startsWith(o.path + path.sep))) continue
     hollow(db, o)
-    if (existsSync(o.path) && o.path.startsWith(rootDir() + path.sep)) scanOne(o.path)
+    if (inLibrary(o.path)) stale.add(o.path)
   }
   handOver(m.path)
-  if (!m.held) { scanOne(m.path); db.prepare("UPDATE models SET organized_at = NULL WHERE id = ?").run(m.id) }
+  if (!m.held) { stale.add(m.path); db.prepare("UPDATE models SET organized_at = NULL WHERE id = ?").run(m.id) }
   return r
 }
 
@@ -609,6 +610,54 @@ async function assemble(figures: Figure[], stage: string): Promise<{ placed: str
   return done
 }
 
+/** Files nobody wants among the models, supported versions for one: beside the library, where they can be looked at. */
+async function takeOut(db: Database.Database, files: string[], to: string): Promise<{ moved: number; bytes: number; absent: string[]; refused: string[] }> {
+  if (!/^_[\w -]+$/.test(to) || to === "_review") throw new Error("not a folder for it")
+  const print = path.dirname(rootDir()), aside = path.join(print, to), r = { moved: 0, bytes: 0, absent: [] as string[], refused: [] as string[] }
+  const roots = [rootDir(), ...(config.identifyPath ? [path.resolve(config.identifyPath)] : [])], wanted = new Map<string, string>()
+  for (const f of files) {
+    const file = [f, f.normalize("NFC"), f.normalize("NFD")].map((x) => path.resolve(print, x)).find((x) => existsSync(x) && statSync(x).isFile())
+    if (!file) r.absent.push(f)
+    else if (!roots.some((x) => file.startsWith(x + path.sep))) r.refused.push(`${f}: not in a model`)
+    else wanted.set(file, f)
+  }
+  for (const m of db.prepare("SELECT id, path FROM models WHERE missing_since IS NULL").all() as Array<{ id: number; path: string }>) {
+    const own = [...wanted.keys()].filter((f) => f.startsWith(m.path + path.sep))
+    if (!own.length) continue
+    await sleep()
+    const gone = new Set(own)
+    if (!listFiles(m.path).some((f) => MESH_EXTS.has(f.ext) && !gone.has(path.join(m.path, f.rel)))) r.refused.push(...own.map((f) => `${wanted.get(f)}: nothing else to print`))
+    else {
+      for (const file of own) {
+        try {
+          const { size } = statSync(file), goal = path.join(aside, path.relative(print, file)), ext = path.extname(goal)
+          let place = goal
+          for (let n = 2; existsSync(place); n++) place = `${goal.slice(0, goal.length - ext.length)} (${n})${ext}`
+          mkdirSync(path.dirname(place), { recursive: true })
+          renameSync(file, place)
+          pruneEmpty(path.dirname(file), m.path)
+          r.moved++
+          r.bytes += size
+        } catch (err) { r.refused.push(`${wanted.get(file)}: ${(err as Error).message}`) }
+      }
+      if (inLibrary(m.path)) stale.add(m.path)
+    }
+    for (const f of own) wanted.delete(f)
+  }
+  r.refused.push(...[...wanted.values()].map((f) => `${f}: not in a model`))
+  return r
+}
+
+/** Models whose files moved: read once, after the last of the operations that take from the same pack. */
+const stale = new Set<string>()
+async function refresh() {
+  for (const dir of stale) {
+    stale.delete(dir)
+    try { if (existsSync(dir)) scanOne(dir) } catch (err) { console.error(`[robot] ${dir}:`, (err as Error).message) }
+    await sleep()
+  }
+}
+
 let running: Promise<number> | null = null
 export const correcting = () => running !== null
 export function applyCorrections(): Promise<number> {
@@ -633,11 +682,13 @@ async function run(): Promise<number> {
     for (const c of Array.isArray(items) ? items : []) {
       const r: Record<string, unknown> = { op: c.op, path: c.path }
       try {
+        if (c.op !== "adopt" && c.op !== "aside") await refresh()
         if (c.op === "duplicates") r.copies = await setCopiesAside(db)
         else if (c.op === "assemble") { Object.assign(r, await assemble(c.figures ?? [], file.replace(/\.json$/, ""))); await scanLibrary() }
         else if (c.op === "scan") await scanLibrary()
         else if (c.op === "list") r.models = list(db, c.path ?? "")
         else if (c.op === "tidy") Object.assign(r, tidy(db, c.skip ?? []))
+        else if (c.op === "aside") Object.assign(r, await takeOut(db, (c.files ?? []) as string[], c.to ?? ""))
         else if (c.op === "restore") {
           const past = JSON.parse(readFileSync(path.join(path.dirname(full), `${path.basename(c.path ?? "")}.result.json`), "utf8")).results as Array<{ op: string; copies?: Copy[] }>
           Object.assign(r, restore(db, past.flatMap((x) => x.copies ?? [])))
@@ -648,7 +699,7 @@ async function run(): Promise<number> {
           if (c.op === "set") r.to = await set(db, m, c)
           else if (c.op === "unpack") Object.assign(r, unpack(db, m))
           else if (c.op === "hold") r.to = hold(db, m, c)
-          else if (c.op === "adopt") Object.assign(r, await adopt(db, m, c.files ?? []))
+          else if (c.op === "adopt") Object.assign(r, await adopt(db, m, (c.files ?? []) as Array<[string, string]>))
           else if (c.op === "gather") {
             const source = locate(db, c.from ?? "")
             if (m.held || source.held) throw new Error("only for models of the library")
@@ -663,6 +714,7 @@ async function run(): Promise<number> {
       if (results.length % 50 === 0) save(false)
       await sleep()
     }
+    await refresh()
     save(true)
     console.log(`[robot] corrections ${file}: ${results.length} item(s), ${results.filter((r) => (r as { error?: string }).error).length} refused`)
   }
