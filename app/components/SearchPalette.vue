@@ -65,7 +65,7 @@ onMounted(async () => {
         <section v-for="s in sections" :key="s.title">
           <p>{{ s.title }}</p>
           <button v-for="h in s.hits" :key="h.key" role="option" tabindex="-1" :aria-selected="flat[at] === h" @mousemove="at = flat.indexOf(h)" @click="go(h)">
-            <ModelPicture v-if="h.cover !== undefined" :cover="h.cover" :drawing="h.drawing" />
+            <ModelPicture v-if="h.cover !== undefined" :cover="h.cover" :drawing="h.drawing" :seed="h.key.slice(1)" />
             <span>{{ h.label }}</span><span v-if="h.note" class="muted small">{{ h.note }}</span>
           </button>
         </section>

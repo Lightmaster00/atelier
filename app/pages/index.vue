@@ -81,11 +81,17 @@ function label(k: (typeof KEYS)[number]) {
 
 // Folders first; the list appears once something is chosen or searched.
 const selecting = ref(false)
-const browsing = computed(() => filters.view !== "all" && !selecting.value && !filters.q && !active.value.length)
+const bare = computed(() => !selecting.value && !filters.q && !active.value.length)
+/** The entrance, the walls of universes and creators, else the models. */
+const home = computed(() => bare.value && !filters.view && !filters.category && !filters.universe && !filters.sort)
+const browsing = computed(() => home.value || (bare.value && (filters.view === "licenses" || filters.view === "creators")))
 const { nobody, categoryName } = useLibraryNames()
 const { counts, refresh: refreshCounts } = useOverview()
-const views = computed(() => [["", t("browse.licenses")], ["creators", t("browse.creators")], ["all", t("browse.models")]] as const)
+const views = computed(() => [["all", t("browse.models")], ["licenses", t("browse.licenses")], ["creators", t("browse.creators")]] as const)
 const FAMILIES = ["comics", "games", "anime", "screen", "tabletop", "myths", "original", "other"]
+const wall = computed(() => (filters.view === "licenses" || filters.view === "creators" ? filters.view : "all"))
+const rooms = computed(() => [{ value: "", name: t("browse.everything2") }, ...(counts.value?.categories ?? []).filter((c) => c.value).map((c) => ({ value: c.value, name: categoryName(c.value) }))])
+const roomLink = (value: string) => ({ path: "/", query: { view: filters.view || "all", ...(value ? { category: value } : {}), ...(filters.nsfw ? { nsfw: filters.nsfw } : {}) } })
 /** Where we are: the license, else the creator, else the whole library. */
 const place = computed<"license" | "creator" | "collection" | null>(() => (filters.license && filters.license !== "Original" ? "license" : filters.creator ? "creator" : filters.license ? "license" : null))
 const extra = computed(() => active.value.filter((k) => k !== place.value))
@@ -117,7 +123,7 @@ async function loadCollections() {
   collections.value = named.length > 1 && sum(named) >= sum(inside) * 0.3 ? named : []
   neighbours.value = filters.license === "Original" || around.length < 2 ? [] : around.map((g) => ({ ...g, label: g.value && !nobody(g.value) ? g.value : t(neighbourKey.value === "creator" ? "browse.unknownCreator" : "browse.noLicense") }))
 }
-const subtitle = (m: ModelRow) => [filters.license ? null : m.license, filters.creator || nobody(m.creator) ? null : m.creator].filter(Boolean).join(", ")
+const subtitle = (m: ModelRow) => [filters.license || m.license === "Original" ? null : m.license, filters.creator || nobody(m.creator) ? null : m.creator].filter(Boolean).join(", ")
 const title = computed(() => (!place.value ? (filters.category ? categoryName(filters.category) : t("browse.library")) : filters[place.value] === "Original" ? t("universe.original") : label(place.value)))
 const everything = computed(() => (filters.category ? counts.value?.categories.find((c) => c.value === filters.category)?.count : counts.value?.models) ?? 0)
 const refresh = () => (browsing.value ? undefined : Promise.all([load(), loadCollections()]))
@@ -203,19 +209,23 @@ async function applyBulk() {
 </script>
 
 <template>
-  <main :class="{ peeking: peek !== null && !browsing }">
+  <LibraryHome v-if="home" />
+  <main v-else :class="{ peeking: peek !== null && !browsing }">
     <header class="pagehead">
       <div>
-        <NuxtLink v-if="place" class="up" :to="{ path: '/', query: filters.category ? { category: filters.category } : {} }"><AppIcon name="back" :size="15" />{{ filters.category ? categoryName(filters.category) : t("browse.library") }}</NuxtLink>
-        <h1>{{ title }}</h1>
+        <NuxtLink v-if="place" class="up" :to="{ path: '/', query: { view: place === 'creator' ? 'creators' : 'licenses', ...(filters.category ? { category: filters.category } : {}) } }"><AppIcon name="back" :size="18" />{{ t(place === "creator" ? "browse.creators" : "browse.licenses") }}</NuxtLink>
+        <h1 v-if="place">{{ title }}</h1>
+        <nav v-else class="rooms" :aria-label="t('filter.category')">
+          <template v-for="r in rooms" :key="r.value"><h1 v-if="r.value === filters.category">{{ r.name }}</h1><NuxtLink v-else :to="roomLink(r.value)">{{ r.name }}</NuxtLink></template>
+        </nav>
         <p class="count num" aria-live="polite">{{ browsing ? t("common.models", { n: everything.toLocaleString() }) : loading && !models.length ? t("common.loading") : t("common.models", { n: total.toLocaleString() }) }}</p>
       </div>
-      <input v-model="filters.q" type="search" class="search" :aria-label="t('index.searchPlaceholder')" :placeholder="place ? t('list.searchIn', { name: title }) : t('list.search')" />
+      <input v-if="place || filters.q" v-model="filters.q" type="search" class="search" :aria-label="t('index.searchPlaceholder')" :placeholder="place ? t('list.searchIn', { name: title }) : t('list.search')" />
     </header>
 
     <div class="toolbar">
       <span v-if="!place && !filters.q" class="seg" role="group" :aria-label="t('browse.view')">
-        <button v-for="[v, name] in views" :key="v" :aria-pressed="filters.view === v" @click="show({ view: v })">{{ name }}</button>
+        <button v-for="[v, name] in views" :key="v" :aria-pressed="wall === v" @click="show({ view: v })">{{ name }}</button>
       </span>
       <select v-if="!place" v-model="filters.universe" :class="{ set: filters.universe }" :aria-label="t('browse.family')"><option value="">{{ t("browse.everyFamily") }}</option><option v-for="f in FAMILIES" :key="f" :value="f">{{ t(`universe.${f}`) }}</option></select>
       <template v-if="!browsing">
@@ -289,7 +299,7 @@ async function applyBulk() {
             <tbody>
               <tr v-for="m in models" :key="m.id" :class="{ open: peek === m.id }">
                 <td v-if="selecting"><input type="checkbox" :checked="selected.has(m.id)" :aria-label="m.name" @change="toggle(m.id)" /></td>
-                <td class="thumb"><ModelPicture :cover="m.cover_url" :drawing="m.render_url" /></td>
+                <td class="thumb"><ModelPicture :cover="m.cover_url" :drawing="m.render_url" :seed="m.id" /></td>
                 <td><NuxtLink :to="`/models/${m.id}`" @click.capture="lookAt(m.id, $event)">{{ m.name }}</NuxtLink></td>
                 <td v-if="!filters.license">{{ m.license }}</td><td v-if="!filters.creator">{{ nobody(m.creator) ? "" : m.creator }}</td><td>{{ m.type ? tType(m.type) : "" }}</td>
                 <td class="r num">{{ m.mesh_count }}</td><td class="r num">{{ size(m.total_size) }}</td>
@@ -308,7 +318,11 @@ async function applyBulk() {
 </template>
 
 <style scoped>
-.up { display: inline-flex; align-items: center; gap: 0.2rem; margin: 0 0 0.2rem -0.2rem; color: var(--muted); }
+.up { display: inline-flex; align-items: center; gap: 0.3rem; margin: 0 0 0.5rem -0.2rem; color: var(--muted); font-size: 1.05rem; font-weight: 600; }
+.rooms { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1.8rem; }
+.rooms a { color: var(--muted); font-size: 1.6rem; font-weight: 700; letter-spacing: -0.035em; }
+.rooms a:hover { color: var(--text); text-decoration: none; }
+.pagehead h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .looks button { padding: 0.36rem 0.5rem; }
 .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.9rem; align-items: end; }
@@ -320,8 +334,8 @@ async function applyBulk() {
 .bulk p { margin: 0.5rem 0 0; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; align-items: start; }
 .peeking .split { grid-template-columns: minmax(0, 1fr) 21.5rem; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1.4rem 1.1rem; }
-.cards.dense { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 0.9rem 0.7rem; font-size: 0.88rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 1rem; }
+.cards.dense { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 0.6rem; font-size: 0.8rem; --r-p: 14px; }
 .rows { background: var(--panel); border-radius: var(--r-l); }
 .rows .thumb { width: 3.4rem; padding: 0.25rem 0.6rem; }
 .rows .thumb .picture { border-radius: var(--r-s); }
@@ -331,7 +345,8 @@ async function applyBulk() {
 .more { text-align: center; margin-top: 1.6rem; }
 @media (max-width: 1179px) { .peeking .split { grid-template-columns: minmax(0, 1fr); } .peek { display: none; } }
 @media (max-width: 900px) {
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.7rem; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+  .rooms a { font-size: 1.25rem; }
   .cards.dense { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .rows th:nth-child(n+3), .rows td:nth-child(n+3):not(:nth-child(3)) { display: none; }
 }

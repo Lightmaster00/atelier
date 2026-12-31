@@ -51,7 +51,7 @@ const tiles = computed(() => {
 </template>
 
 <style scoped>
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1.4rem 1.1rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 1rem; }
 .more { text-align: center; margin-top: 1.8rem; }
-@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.7rem; } }
+
 </style>

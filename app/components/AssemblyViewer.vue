@@ -6,9 +6,9 @@ import type { Up } from "~~/shared/assembly"
 import { decodePreview } from "~~/shared/preview-format"
 
 /** All the parts of a model in one view: assembled, spread apart or side by side. */
-export interface ViewerPart { id: number; name: string; bbox: Bbox | null; preview_url: string | null }
-const props = defineProps<{ parts: ViewerPart[]; pending?: number; up?: Up }>()
-const emit = defineEmits<{ stand: [up: Up] }>()
+export interface ViewerPart { id: number; name: string; bbox: Bbox | null; preview_url: string | null; fine?: { url: string; size: number } | null }
+const props = defineProps<{ parts: ViewerPart[]; pending?: number; up?: Up; tint?: string | null; bare?: boolean }>()
+const emit = defineEmits<{ stand: [up: Up]; shown: [] }>()
 const hidden = defineModel<Set<number>>("hidden", { default: () => new Set() })
 const picked = defineModel<number | null>("picked", { default: null })
 const { t } = useI18n()
@@ -29,6 +29,9 @@ const pickedName = computed(() => props.parts.find((p) => p.id === picked.value)
 
 // Resin grey first, then soft colours that tell neighbours apart.
 const TINTS = [0xc6c9d0, 0x7fa3f0, 0xf0a48c, 0x8ccfb4, 0xe8c873, 0xb59be6, 0x86c3dc, 0xe59ab8, 0xa9b27c, 0xd0b49a]
+
+/** One resin for the whole model, or one colour per part. */
+const colour = (id: number) => (props.tint ? new THREE.Color(props.tint) : new THREE.Color(ready.value.length === 1 ? TINTS[0] : TINTS[ready.value.findIndex((r) => r.id === id) % TINTS.length]))
 
 let scene: any, camera: any, controls: any, renderer: any, THREE: typeof import("three")
 let stop: (() => void) | null = null
@@ -92,7 +95,7 @@ async function loadParts() {
   const wanted = new Set(ready.value.map((p) => p.id))
   for (const [id, mesh] of meshes) {
     if (wanted.has(id)) continue
-    scene.remove(mesh); mesh.geometry.dispose(); (mesh.material as MeshStandardMaterial).dispose(); meshes.delete(id)
+    scene.remove(mesh); mesh.geometry.dispose(); (mesh.material as MeshStandardMaterial).dispose(); meshes.delete(id); refined.delete(id)
   }
   loaded.value = meshes.size
   const next = async () => {
@@ -107,8 +110,7 @@ async function loadParts() {
         geometry.setAttribute("position", new THREE.BufferAttribute(at, 3))
         geometry.setIndex(new THREE.BufferAttribute(data.indices, 1))
         geometry.computeVertexNormals()
-        const tint = ready.value.length === 1 ? TINTS[0] : TINTS[ready.value.findIndex((r) => r.id === p!.id) % TINTS.length]
-        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: tint, roughness: 0.75, metalness: 0.02, side: THREE.DoubleSide }))
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour(p.id), roughness: 0.62, metalness: 0, side: THREE.DoubleSide }))
         mesh.userData.id = p.id
         scene.add(mesh)
         meshes.set(p.id, mesh)
@@ -119,6 +121,33 @@ async function loadParts() {
   await Promise.all(Array.from({ length: 6 }, next))
   if (closed) return
   place(); look(); frameAll()
+  if (meshes.size) emit("shown")
+  refine()
+}
+
+/** The light copies show first; the real files replace them when they are few and the screen is large enough to tell. */
+const refined = new Set<number>()
+async function refine() {
+  const list = ready.value.filter((p) => p.fine)
+  if (!list.length || list.length > 12 || list.reduce((n, p) => n + p.fine!.size, 0) > 80e6 || !matchMedia("(min-width: 900px)").matches) return
+  const { STLLoader } = await import("three/examples/jsm/loaders/STLLoader.js")
+  for (const p of list) {
+    const mesh = meshes.get(p.id), way = up.value
+    if (!mesh || refined.has(p.id)) continue
+    try {
+      const res = await fetch(p.fine!.url)
+      if (!res.ok) continue
+      const geometry = new STLLoader().parse(await res.arrayBuffer())
+      if (closed || meshes.get(p.id) !== mesh || way !== up.value) { geometry.dispose(); continue }
+      const at = geometry.getAttribute("position").array as Float32Array
+      if (way !== "z") { for (let i = 0; i < at.length; i += 3) at.set(stand(way, at[i]!, at[i + 1]!, at[i + 2]!), i) }
+      geometry.computeVertexNormals() // many files leave theirs empty
+      mesh.geometry.dispose()
+      mesh.geometry = geometry
+      refined.add(p.id)
+      redraw()
+    } catch { /* the light copy stays */ }
+  }
 }
 
 onMounted(async () => {
@@ -134,8 +163,8 @@ onMounted(async () => {
     camera.up.set(0, 0, 1) // printing files stand on Z
     controls = new OrbitControls(camera, el)
     controls.addEventListener("change", redraw)
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x7d8290, 1.6))
-    const sun = new THREE.DirectionalLight(0xffffff, 2)
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x5a5560, 2))
+    const sun = new THREE.DirectionalLight(0xffffff, 3)
     sun.position.set(-2, -3, 4)
     scene.add(sun)
 
@@ -177,11 +206,12 @@ watch(() => ready.value.map((p) => p.id).join(), () => { if (scene) loadParts() 
 watch(up, () => {
   if (!scene) return
   for (const mesh of meshes.values()) { scene.remove(mesh); mesh.geometry.dispose(); (mesh.material as MeshStandardMaterial).dispose() }
-  meshes.clear()
+  meshes.clear(); refined.clear()
   loadParts()
 })
 watch(mode, () => { place(); frameAll() })
 watch(spread, place)
+watch(() => props.tint, () => { for (const [id, mesh] of meshes) (mesh.material as MeshStandardMaterial).color.copy(colour(id)); redraw() })
 watch([hidden, picked], look)
 
 function hidePicked() {
@@ -201,42 +231,45 @@ function showAll() {
 </script>
 
 <template>
-  <div class="viewer">
-    <div class="stage scene">
+  <div class="viewer" :class="{ bare }">
+    <div class="stage">
       <canvas ref="canvas" :aria-label="t('assembly.canvas', { n: ready.length })" role="img" />
       <p v-if="error" class="note bad">{{ error }}</p>
+      <template v-else-if="bare" />
       <p v-else-if="!ready.length" class="note">{{ pending ? t("assembly.preparing", { n: pending }) : t("assembly.none") }}</p>
       <p v-else-if="loaded < ready.length" class="note">{{ t("assembly.loading", { n: loaded, total: ready.length }) }}</p>
       <p v-else-if="pending" class="note">{{ t("assembly.preparing", { n: pending }) }}</p>
-      <div v-if="picked !== null" class="picked">
+      <div v-if="picked !== null && !bare" class="picked">
         <strong>{{ pickedName }}</strong>
         <button class="small" @click="isolate">{{ t("assembly.isolate") }}</button>
         <button class="small" @click="hidePicked">{{ t("assembly.hide") }}</button>
       </div>
     </div>
-    <div v-if="ready.length" class="bar">
+    <div v-if="ready.length && !bare" class="bar">
       <span v-if="ready.length > 1" class="seg" role="group" :aria-label="t('assembly.layout')">
         <button :aria-pressed="mode === 'assembled'" @click="choice = 'assembled'">{{ t("assembly.assembled") }}</button>
         <button :aria-pressed="mode === 'flat'" @click="choice = 'flat'">{{ t("assembly.flat") }}</button>
       </span>
-      <label v-if="ready.length > 1 && mode === 'assembled'" class="small muted">{{ t("assembly.spread") }} <input v-model.number="spread" type="range" min="0" max="150" /></label>
+      <label v-if="ready.length > 1 && mode === 'assembled'" class="small">{{ t("assembly.spread") }} <input v-model.number="spread" type="range" min="0" max="150" /></label>
       <button v-if="hidden.size" class="small" @click="showAll">{{ t("assembly.showAll") }}</button>
       <button class="small" @click="frameAll">{{ t("assembly.recenter") }}</button>
       <button class="small" :title="t('assembly.standHint')" @click="turn">{{ t("assembly.stand") }}</button>
     </div>
-    <p v-if="ready.length > 1 && !inPlace && mode === 'assembled'" class="small muted">{{ t("assembly.notInPlace") }}</p>
+    <p v-if="!bare && ready.length > 1 && !inPlace && mode === 'assembled'" class="small">{{ t("assembly.notInPlace") }}</p>
   </div>
 </template>
 
 <style scoped>
-.stage { position: relative; border-radius: var(--r-l); overflow: hidden; height: min(66vh, 680px); min-height: 320px; }
+.stage { position: relative; height: min(74vh, 780px); min-height: 320px; }
+/* Only to be looked at: a finger scrolls past it. */
+.bare, .bare .stage { height: 100%; min-height: 0; pointer-events: none; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
-.note { position: absolute; left: 0.8rem; top: 0.7rem; margin: 0; font-size: 0.9rem; color: var(--scene-text); }
+.note { position: absolute; left: 0.8rem; top: 0.7rem; margin: 0; font-size: 0.9rem; color: inherit; }
 .note.bad { color: var(--bad); }
 .picked { position: absolute; left: 0.7rem; bottom: 0.7rem; right: 0.7rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .picked strong { background: var(--panel); color: var(--text); padding: 0.3rem 0.6rem; border-radius: var(--r-l); overflow-wrap: anywhere; }
 .bar { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; margin-top: 0.6rem; }
 .bar label { display: flex; align-items: center; gap: 0.5rem; }
-@media (max-width: 900px) { .stage { height: 48vh; } }
+@media (max-width: 900px) { .viewer:not(.bare) .stage { height: 52vh; } }
 </style>

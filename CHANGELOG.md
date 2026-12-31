@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.11.0 — December 31, 2026
+
+New design.
+
+- Every model is a poster in its own colour. The drawings made by the robot take that colour on screen; none is redone.
+- The library opens on a model of the day in 3D, a shelf per category and the names of the universes in full letters.
+- Three places instead of nine: Library, Printing, Arrivals. On a phone they sit under the thumb.
+- A model fills its page. Pick the colour of the resin: its own, grey, ivory, or one per part.
+- On a large screen the 3D view swaps its light copy for the real STL files, up to 80 MB and 12 parts.
+- "License" is now called "universe" on screen. The folders and the API keep their names.
+
 ## 0.10.0 — December 31, 2026
 
 - A model can be renamed and moved to another category or collection, alone or many at once. Its folder follows.
