@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.13.1 — December 31, 2026
+
+- **Photos arrive much faster, and in full size.** Reading large 3D files kept the robot busy long enough for the pages and photos it had asked for to be given up. That reading now has a program of its own; identification and arrivals no longer wait for it either.
+- A studio's site that does not answer is asked again later, instead of being replaced by a small picture from a search. The small pictures taken by 0.13.0 are looked for again, once.
+
 ## 0.13.0 — December 31, 2026
 
 - The robot looks for the photo of the models that only lack one: on the page of the studio when it has one per model (STLFLIX), else in the picture search, where the studio and every word of the name must be read. It runs with the automatic identification.

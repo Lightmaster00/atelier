@@ -118,11 +118,12 @@ export async function isPublic(url: string): Promise<boolean> {
     return false
   }
 }
-/** Follows redirects by hand, checking each address. */
-async function getPublic(url: string, accept: string): Promise<Response | null> {
+/** Follows redirects by hand, checking each address. Null when there is nothing there; `sure` throws when nobody could tell. */
+async function getPublic(url: string, accept: string, sure = false): Promise<Response | null> {
   for (let hop = 0; hop < 4; hop++) {
     if (!(await isPublic(url))) return null
     const res = await fetch(url, { redirect: "manual", headers: { accept, "user-agent": AGENT }, signal: AbortSignal.timeout(20_000) }).catch(() => null)
+    if (sure && (!res || res.status === 429 || res.status >= 500)) throw new SourceError(res ? `HTTP ${res.status}` : "unreachable", res?.status)
     const next = res && res.status >= 300 && res.status < 400 ? res.headers.get("location") : null
     if (!next) return res?.ok ? res : null
     url = new URL(next, url).href
@@ -182,16 +183,18 @@ export async function linkPreview(c: Candidate): Promise<Candidate> {
   const html = await openPage(c.url)
   return html ? readCard(html, c) : c
 }
-/** A page, when the site lets every robot read it. */
-export async function openPage(url: string): Promise<string | null> {
+/** A page, when the site lets every robot read it. With `sure`, a site that does not answer is an error, not a missing page. */
+export async function openPage(url: string, sure = false): Promise<string | null> {
   const u = new URL(url)
   if (!robots.has(u.origin)) {
-    const res = await getPublic(`${u.origin}/robots.txt`, "text/plain")
+    // A site that did not answer once is asked again next time.
+    let res: Response | null
+    try { res = await getPublic(`${u.origin}/robots.txt`, "text/plain", true) } catch (err) { if (sure) throw err; return null }
     robots.set(u.origin, res ? ((await body(res, 500_000).catch(() => null))?.toString("utf8") ?? null) : null)
   }
   const rules = robots.get(u.origin)
   if (rules == null || !robotsAllow(rules, u.pathname + u.search)) return null
-  const res = await getPublic(url, "text/html")
+  const res = await getPublic(url, "text/html", sure)
   return (res && (await body(res, 3_000_000).catch(() => null))?.toString("utf8")) || null
 }
 export function readCard(html: string, c: Candidate): Candidate {

@@ -1,14 +1,14 @@
+import { fork } from "node:child_process"
 import { existsSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { assertConfig, config } from "./config"
 import { scanLibrary } from "./inventory"
-import { computeGeometry, prunePreviews } from "./previews"
 import { identifyLoop } from "./identify"
 import { correctionsLoop } from "./corrections"
 import { choresLoop } from "./chores"
 import { dropsLoop, resumeDrops, watchArrivals } from "./drops"
 import { finishOrganize, organizeLoop } from "./organize"
 import { photosLoop } from "./photos"
-import { makeCovers, pruneThumbs } from "./thumbs"
 import { getDb } from "../shared/db"
 
 /**
@@ -32,12 +32,6 @@ function runArrivals() {
   } catch (err) {
     console.error("[robot] arrival:", err)
   }
-}
-
-/** Someone opened a page in the last seconds: the disks are for them. */
-function visited(): boolean {
-  const row = getDb().prepare("SELECT value FROM scan_state WHERE key = 'last_visit'").get() as { value: string } | undefined
-  return !!row && Date.now() - Number(row.value) < 20_000
 }
 
 async function main() {
@@ -93,23 +87,20 @@ async function main() {
   void photosLoop()
   console.log(`[robot] loop running, next full pass in ${Math.round((fresh ? DAY - age : DAY) / 3_600_000)} h`)
 
-  // Dimensions, volumes, previews and pictures: in the background, in short slices, so a first
-  // pass over terabytes of meshes never delays the library itself.
-  for (;;) {
-    try {
-      // Covers first: every page shows them.
-      const covers = await makeCovers(10_000)
-      if (covers.done > 0) console.log(`[robot] pictures: ${covers.done} thumbnail(s) made, ${covers.left} left`)
-      const { done, left } = await computeGeometry(covers.left ? 1000 : 60_000, visited)
-      if (done > 0) console.log(`[robot] geometry: ${done} mesh(es) read, ${left} left`)
-      if (done > 0 && left === 0) { prunePreviews(); pruneThumbs() }
-      // Short pause when idle: a model just opened in the browser is served next.
-      await new Promise((resolve) => setTimeout(resolve, done > 0 || covers.left ? 200 : 5000))
-    } catch (err) {
-      console.error("[robot] geometry:", (err as Error).message)
-      await new Promise((resolve) => setTimeout(resolve, 60_000))
-    }
-  }
+  meshes()
+}
+
+/**
+ * Meshes are read by a program of their own: a large one keeps a program busy for many
+ * seconds, long enough for a page or a photo asked from the internet to be given up.
+ */
+function meshes() {
+  const child = fork(fileURLToPath(new URL("./meshes.ts", import.meta.url)))
+  child.on("error", (err) => console.error("[robot] meshes:", err.message))
+  child.on("exit", (code) => {
+    console.error(`[robot] the reading of the meshes stopped (${code}), starting again in a minute`)
+    setTimeout(meshes, 60_000)
+  })
 }
 
 main().catch((err) => {
