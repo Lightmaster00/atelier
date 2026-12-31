@@ -15,7 +15,13 @@ export function dropName(raw: string): string {
   if (!/\s/.test(name)) name = name.replace(/[-+.]/g, " ")
   return name.replaceAll("_", " ").replace(/\s*[-–]?\s+\d{5,}$/, "").replace(/\s+(stl|3mf|obj)( files?)?$/i, "").replace(/\s+/g, " ").trim()
 }
-export const saysNothing = (name: string) => !name || NOTHING.test(name.trim())
+/** “A detailed 3D printed model of a…”: a description, not a name. */
+const SENTENCE = /^(an?|the)\s.*\b(model|figure|figurine|statue|bust)\s+of\b/i
+export const saysNothing = (name: string) => !name || NOTHING.test(name.trim()) || (SENTENCE.test(name.trim()) && name.trim().split(/\s+/).length > 7)
+
+/** Lamps, vases, holders and boxes are things for the house, whoever drew them. */
+const HOUSEHOLD = /\b(vases?|planters?|lamps?|lights?|holders?|hangers?|racks?|coasters?|bookends?|bookmarks?|organi[sz]ers?|storage|box(?:es)?|baskets?|bowls?|mugs?|candles?|candlesticks?|incense|grinder|door ?stoppers?|door ?knockers?|door ?tag|trinket|piggy bank|calendar|crate|dispensers?|pencil|pen cup|soap dish|bird feeder|plant waterer|watering can|key ?holders?|toothbrush|paper ?weight|frames?|dock|stand|clock|tray)\b/i
+export const isHousehold = (name: string) => HOUSEHOLD.test(name)
 
 /** “Iron Man Marvel” → “Iron Man”: the folder above already says it. */
 export function withoutLicense(name: string, license: string): string {

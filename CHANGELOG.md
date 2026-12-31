@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.9.11 — December 31, 2026
+
+- "Probably incomplete" only shows when a part is really missing from a numbered series. "easter_egg" or a figure with one separate arm no longer count.
+- Lamps, vases, holders and boxes dropped into Atelier go to Home, not to Figures. Bulk corrections can change the category of a model.
+- A sentence describing a model is no longer used as its name.
+
 ## 0.9.10 — December 30, 2026
 
 - Bulk corrections: `aside` takes files out of their models, supported versions for one, to a folder beside the library. A model always keeps something to print, and nothing is deleted.
