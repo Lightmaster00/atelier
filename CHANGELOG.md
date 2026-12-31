@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.13.2 — December 31, 2026
+
+- **No more picture of a neighbour.** The picture search took a “Viking King” for the model named “King”. The title or the address of the page must now hold the name of the model and no other word, and name the studio. What the search had found is looked for again by this rule.
+- Two more ways to reach the page of a studio: names with an apostrophe, and models told apart by a number.
+
 ## 0.13.1 — December 31, 2026
 
 - **Photos arrive much faster, and in full size.** Reading large 3D files kept the robot busy long enough for the pages and photos it had asked for to be given up. That reading now has a program of its own; identification and arrivals no longer wait for it either.
