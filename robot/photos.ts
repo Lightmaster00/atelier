@@ -81,18 +81,18 @@ export async function findPhoto(m: Row, search: boolean): Promise<PhotoResult> {
   return "none"
 }
 
-/** Once: 0.13.0 often missed the page of the studio and took the small picture of a search instead. Those are looked for again. */
+/** Once: until 0.13.1 a search could give the picture of a model with a longer name. What it found is looked for again, by the strict rule. */
 export function lookAgain(db: Database.Database) {
-  if (getSetting(db, "photos_again") === "1") return
+  if (getSetting(db, "photos_again") === "2") return
   ensurePhotoJobs(db)
   const jobs = db.prepare("SELECT j.model_id, j.site, j.file, m.path, m.creator FROM photo_jobs j JOIN models m ON m.id = j.model_id WHERE j.status IN ('found', 'none')").all() as Array<{ model_id: number; site: string | null; file: string | null; path: string; creator: string }>
   for (const j of jobs) {
     const studio = studioOf(j.creator)
-    if (!studio || j.site === studio.site) continue
+    if (studio && j.site === studio.site) continue
     if (j.file && path.basename(j.file) === j.file) { rmSync(path.join(j.path, j.file), { force: true }); if (existsSync(j.path)) scanOne(j.path) }
     db.prepare("DELETE FROM photo_jobs WHERE model_id = ?").run(j.model_id)
   }
-  setSetting(db, "photos_again", "1")
+  setSetting(db, "photos_again", "2")
 }
 
 const PAUSE = Number(process.env.ATELIER_PHOTO_PAUSE ?? 1500)
