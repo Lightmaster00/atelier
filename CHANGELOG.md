@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.12.0 — December 31, 2026
+
+- Three states for the models: complete (3D parts, universe, creator, photo), no photo, to finish. They are counted at the top of the library and sort themselves: a model changes state as soon as it gets what it lacked.
+- The home page shows only complete models.
+- The page of a model says what is missing, and a photo can be added there. It is saved in the folder of the model.
+
 ## 0.11.0 — December 31, 2026
 
 New design.

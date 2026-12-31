@@ -198,6 +198,32 @@ export function groups(db: Database.Database, by: GroupBy, query: Record<string,
   ).all(...params) as Group[]).map((g) => ({ ...g, universe: UNIVERSES.includes(g.universe as never) ? g.universe : "other" }))
 }
 
+/** How ready a model is to be shown. A person who checked or printed it knows better than the names of its files. */
+const SOLID = `(m.mesh_count > 0 AND COALESCE(m.license, '') != '' AND COALESCE(m.creator, '') NOT IN ('', '${UNKNOWN_CREATOR}')
+  AND (COALESCE(m.manual_status, '') IN ('verifie_complet', 'imprime_avec_succes') OR (COALESCE(m.completeness, '') NOT LIKE '%incomplet%' AND COALESCE(m.completeness, '') NOT IN ('archive', 'vide'))))`
+const PHOTO = "COALESCE(m.cover, '') != ''"
+export const STATES = { complete: `(${SOLID} AND ${PHOTO})`, nophoto: `(${SOLID} AND NOT ${PHOTO})`, todo: `NOT ${SOLID}` } as const
+export type State = keyof typeof STATES
+
+/** How many models of each state match the other filters. */
+export function countStates(db: Database.Database, query: Record<string, unknown>): Record<State, number> {
+  const { where, params } = buildFilter({ ...query, state: undefined })
+  return db.prepare(`SELECT ${Object.entries(STATES).map(([k, sql]) => `COALESCE(SUM(${sql}), 0) AS ${k}`).join(", ")} FROM models m WHERE ${where}`).get(...params) as Record<State, number>
+}
+
+/** What keeps a model from being complete. */
+export function lacks(m: { mesh_count?: number | null; license?: string | null; creator?: string | null; cover?: string | null; completeness?: string | null; manual_status?: string | null }): string[] {
+  const out: string[] = []
+  const checked = m.manual_status === "verifie_complet" || m.manual_status === "imprime_avec_succes"
+  if (m.completeness === "archive") out.push("archive")
+  else if (!m.mesh_count) out.push("mesh")
+  else if (!checked && /incomplet/.test(m.completeness ?? "")) out.push("parts")
+  if (!m.license) out.push("license")
+  if (!m.creator || m.creator === UNKNOWN_CREATOR) out.push("creator")
+  if (!m.cover) out.push("photo")
+  return out
+}
+
 export function buildFilter(query: Record<string, unknown>): { where: string; params: unknown[]; order: string } {
   const get = (key: string) => (typeof query[key] === "string" ? (query[key] as string).trim() : "")
   // Models set aside have their own page.
@@ -222,6 +248,7 @@ export function buildFilter(query: Record<string, unknown>): { where: string; pa
   }
   if (get("tag") === NONE) where.push("NOT EXISTS (SELECT 1 FROM model_tags t WHERE t.model_id = m.id)")
   else if (get("tag")) { where.push("m.id IN (SELECT model_id FROM model_tags WHERE tag = ?)"); params.push(get("tag")) }
+  if (Object.hasOwn(STATES, get("state"))) where.push(STATES[get("state") as State])
   if (get("verify")) where.push("m.verify_state = 'a_verifier'")
   if (get("printed") === "no") where.push("COALESCE(m.manual_status, '') != 'imprime_avec_succes' AND NOT EXISTS (SELECT 1 FROM prints p WHERE p.model_id = m.id AND p.result = 'reussi')")
   if (get("meshes")) where.push("m.mesh_count > 0")

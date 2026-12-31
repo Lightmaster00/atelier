@@ -24,20 +24,20 @@ onBeforeUnmount(() => { ground.value = null })
   <div v-else>
     <ModelHero v-if="home.hero" :key="home.hero.id" :model="home.hero" />
     <div class="shelves">
-      <p v-if="!home.hero && !home.shelves.length" class="blank">{{ t("index.empty") }}</p>
+      <p v-if="!home.hero && !home.shelves.length" class="blank">{{ t("home.none") }} <NuxtLink :to="{ path: '/', query: { view: 'all' } }">{{ t("home.seeAll") }}</NuxtLink></p>
       <section v-if="home.recent.length">
-        <header><h2>{{ t("home.recent") }}</h2><NuxtLink :to="{ path: '/', query: { view: 'all', sort: 'recent' } }">{{ t("home.seeAll") }}</NuxtLink></header>
+        <header><h2>{{ t("home.recent") }}</h2><NuxtLink :to="{ path: '/', query: { view: 'all', state: 'complete', sort: 'recent' } }">{{ t("home.seeAll") }}</NuxtLink></header>
         <div class="posters"><ModelCard v-for="m in home.recent" :key="m.id" :model="m" :subtitle="about(m)" /></div>
       </section>
       <template v-for="(s, i) in home.shelves" :key="s.value">
         <section>
-          <header><h2>{{ categoryName(s.value) }}</h2><NuxtLink :to="{ path: '/', query: { category: s.value } }">{{ t("home.seeMany", { n: s.count.toLocaleString() }) }}</NuxtLink></header>
+          <header><h2>{{ categoryName(s.value) }}</h2><NuxtLink :to="{ path: '/', query: { category: s.value, state: 'complete' } }">{{ t("home.seeMany", { n: s.count.toLocaleString() }) }}</NuxtLink></header>
           <div class="posters"><ModelCard v-for="m in s.models" :key="m.id" :model="m" :subtitle="about(m)" /></div>
         </section>
         <section v-if="i === 0 && home.universes.length > 1">
           <h2>{{ t("browse.licenses") }}</h2>
           <p class="names">
-            <NuxtLink v-for="(u, n) in home.universes" :key="u.value" :to="{ path: '/', query: { license: u.value } }" :style="{ '--ink': INKS[n % INKS.length] || 'var(--text)' }">{{ u.value }}</NuxtLink>
+            <NuxtLink v-for="(u, n) in home.universes" :key="u.value" :to="{ path: '/', query: { license: u.value, state: 'complete' } }" :style="{ '--ink': INKS[n % INKS.length] || 'var(--text)' }">{{ u.value }}</NuxtLink>
             <NuxtLink :to="{ path: '/', query: { view: 'licenses' } }" class="all">{{ t("home.allUniverses") }}</NuxtLink>
           </p>
         </section>

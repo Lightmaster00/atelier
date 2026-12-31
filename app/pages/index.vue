@@ -14,7 +14,7 @@ const route = useRoute()
 const router = useRouter()
 
 // Filters live in the address: the back button and shared links keep them.
-const KEYS = ["q", "category", "license", "creator", "collection", "type", "completeness", "tag", "universe", "sort", "nsfw", "view"] as const
+const KEYS = ["q", "category", "license", "creator", "collection", "type", "completeness", "tag", "universe", "state", "sort", "nsfw", "view"] as const
 const filters = reactive(Object.fromEntries(KEYS.map((k) => [k, typeof route.query[k] === "string" ? route.query[k] : ""])) as Record<(typeof KEYS)[number], string>)
 
 const models = ref<ModelRow[]>([])
@@ -51,7 +51,7 @@ async function load(more = false) {
 const loadFacets = async () => { facets.value = await $fetch<Facets>("/api/facets").catch(() => null) }
 
 function clearFilters() {
-  for (const k of KEYS) if (!["sort", "nsfw", "category", "universe"].includes(k)) filters[k] = ""
+  for (const k of KEYS) if (!["sort", "nsfw", "category", "universe", "state"].includes(k)) filters[k] = ""
 }
 
 let debounce: ReturnType<typeof setTimeout>
@@ -71,7 +71,7 @@ watch(() => route.query, (q) => {
 onBeforeUnmount(() => clearTimeout(debounce))
 const shortlist = useShortlist()
 const showFilters = ref(false)
-const active = computed(() => KEYS.filter((k) => filters[k] && !["q", "sort", "nsfw", "view", "category", "universe"].includes(k)))
+const active = computed(() => KEYS.filter((k) => filters[k] && !["q", "sort", "nsfw", "view", "category", "universe", "state"].includes(k)))
 function label(k: (typeof KEYS)[number]) {
   const v = filters[k]
   if (v === NONE) return t(k === "license" ? "index.noLicense" : k === "creator" ? "browse.unknownCreator" : "index.noTag")
@@ -83,7 +83,7 @@ function label(k: (typeof KEYS)[number]) {
 const selecting = ref(false)
 const bare = computed(() => !selecting.value && !filters.q && !active.value.length)
 /** The entrance, the walls of universes and creators, else the models. */
-const home = computed(() => bare.value && !filters.view && !filters.category && !filters.universe && !filters.sort)
+const home = computed(() => bare.value && !filters.view && !filters.category && !filters.universe && !filters.state && !filters.sort)
 const browsing = computed(() => home.value || (bare.value && (filters.view === "licenses" || filters.view === "creators")))
 const { nobody, categoryName } = useLibraryNames()
 const { counts, refresh: refreshCounts } = useOverview()
@@ -91,7 +91,7 @@ const views = computed(() => [["all", t("browse.models")], ["licenses", t("brows
 const FAMILIES = ["comics", "games", "anime", "screen", "tabletop", "myths", "original", "other"]
 const wall = computed(() => (filters.view === "licenses" || filters.view === "creators" ? filters.view : "all"))
 const rooms = computed(() => [{ value: "", name: t("browse.everything2") }, ...(counts.value?.categories ?? []).filter((c) => c.value).map((c) => ({ value: c.value, name: categoryName(c.value) }))])
-const roomLink = (value: string) => ({ path: "/", query: { view: filters.view || "all", ...(value ? { category: value } : {}), ...(filters.nsfw ? { nsfw: filters.nsfw } : {}) } })
+const roomLink = (value: string) => ({ path: "/", query: { view: filters.view || "all", ...(value ? { category: value } : {}), ...(filters.state ? { state: filters.state } : {}), ...(filters.nsfw ? { nsfw: filters.nsfw } : {}) } })
 /** Where we are: the license, else the creator, else the whole library. */
 const place = computed<"license" | "creator" | "collection" | null>(() => (filters.license && filters.license !== "Original" ? "license" : filters.creator ? "creator" : filters.license ? "license" : null))
 const extra = computed(() => active.value.filter((k) => k !== place.value))
@@ -126,7 +126,19 @@ async function loadCollections() {
 const subtitle = (m: ModelRow) => [filters.license || m.license === "Original" ? null : m.license, filters.creator || nobody(m.creator) ? null : m.creator].filter(Boolean).join(", ")
 const title = computed(() => (!place.value ? (filters.category ? categoryName(filters.category) : t("browse.library")) : filters[place.value] === "Original" ? t("universe.original") : label(place.value)))
 const everything = computed(() => (filters.category ? counts.value?.categories.find((c) => c.value === filters.category)?.count : counts.value?.models) ?? 0)
-const refresh = () => (browsing.value ? undefined : Promise.all([load(), loadCollections()]))
+/** Complete, without a photo, to finish: how many of each here. */
+const states = ref<Record<"complete" | "nophoto" | "todo", number> | null>(null)
+const STATE_NAMES = ["", "complete", "nophoto", "todo"] as const
+const stateCount = (s: string) => (!states.value ? null : s ? states.value[s as "todo"] : states.value.complete + states.value.nophoto + states.value.todo)
+let statesAsked = 0
+async function loadStates() {
+  if (home.value) return
+  const mine = ++statesAsked
+  const { state: _, sort: __, ...query } = params()
+  const res = await $fetch<typeof states.value>("/api/models/states", { query }).catch(() => null)
+  if (mine === statesAsked) states.value = res
+}
+const refresh = () => Promise.all([loadStates(), ...(browsing.value ? [] : [load(), loadCollections()])])
 watch(browsing, (b) => { if (!b && !models.value.length) load() })
 onMounted(() => Promise.all([loadFacets(), refresh(), shortlist.load()]))
 
@@ -218,10 +230,15 @@ async function applyBulk() {
         <nav v-else class="rooms" :aria-label="t('filter.category')">
           <template v-for="r in rooms" :key="r.value"><h1 v-if="r.value === filters.category">{{ r.name }}</h1><NuxtLink v-else :to="roomLink(r.value)">{{ r.name }}</NuxtLink></template>
         </nav>
-        <p class="count num" aria-live="polite">{{ browsing ? t("common.models", { n: everything.toLocaleString() }) : loading && !models.length ? t("common.loading") : t("common.models", { n: total.toLocaleString() }) }}</p>
+        <p class="count num" aria-live="polite">{{ browsing ? t("common.models", { n: (stateCount(filters.state) ?? everything).toLocaleString() }) : loading && !models.length ? t("common.loading") : t("common.models", { n: total.toLocaleString() }) }}</p>
       </div>
       <input v-if="place || filters.q" v-model="filters.q" type="search" class="search" :aria-label="t('index.searchPlaceholder')" :placeholder="place ? t('list.searchIn', { name: title }) : t('list.search')" />
     </header>
+
+    <div class="states" role="group" :aria-label="t('state.title')">
+      <button v-for="s in STATE_NAMES" :key="s" :aria-pressed="filters.state === s" :title="s ? t(`state.${s}.about`) : undefined" @click="filters.state = s">{{ t(s ? `state.${s}` : "state.all") }} <span class="num">{{ stateCount(s)?.toLocaleString() }}</span></button>
+    </div>
+    <p v-if="filters.state" class="muted about">{{ t(`state.${filters.state}.about`) }}</p>
 
     <div class="toolbar">
       <span v-if="!place && !filters.q" class="seg" role="group" :aria-label="t('browse.view')">
@@ -250,7 +267,7 @@ async function applyBulk() {
       </span>
     </div>
 
-    <LibraryFolders v-if="browsing" :by="filters.view === 'creators' ? 'creator' : 'license'" :category="filters.category" :universe="filters.universe" :nsfw="filters.nsfw === 'show'" :alpha="filters.sort === 'name'" />
+    <LibraryFolders v-if="browsing" :by="filters.view === 'creators' ? 'creator' : 'license'" :category="filters.category" :universe="filters.universe" :state="filters.state" :nsfw="filters.nsfw === 'show'" :alpha="filters.sort === 'name'" />
 
     <template v-else>
       <form v-if="showFilters" class="panel filters" @submit.prevent>
@@ -323,6 +340,11 @@ async function applyBulk() {
 .rooms a { color: var(--muted); font-size: 1.6rem; font-weight: 700; letter-spacing: -0.035em; }
 .rooms a:hover { color: var(--text); text-decoration: none; }
 .pagehead h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
+.states { display: flex; gap: 0.5rem; margin-bottom: 0.9rem; overflow-x: auto; scrollbar-width: none; padding: 3px; margin-inline: -3px; }
+.states button { flex: none; min-height: 2.75rem; border: 0; background: var(--panel-2); font-weight: 600; }
+.states button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.states .num { font-weight: 400; opacity: 0.8; margin-left: 0.25rem; }
+.about { margin: 0 0 0.9rem; }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .looks button { padding: 0.36rem 0.5rem; }
 .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.9rem; align-items: end; }
