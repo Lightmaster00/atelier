@@ -64,71 +64,49 @@ async function logout() {
 }
 
 type Link = { to: string; label: string; icon: string; n?: number }
-/** Pages that belong together: one entry in the menu, tabs at the top of each. */
-const SETS = [
-  [{ to: "/materiaux", label: "nav.materials" }, { to: "/imprimantes", label: "nav.printers" }, { to: "/historique", label: "nav.history" }],
-  [{ to: "/identifier", label: "nav.identify" }, { to: "/a-nettoyer", label: "nav.cleanup" }, { to: "/rangement", label: "nav.organize" }],
-]
-const tabs = computed(() => SETS.find((set) => set.some((s) => s.to === route.path)) ?? null)
-const groups = computed<Array<{ title: string; links: Link[] }>>(() => [
-  { title: "", links: [{ to: "/", label: "nav.library", icon: "library", n: counts.value?.models }] },
-  { title: "", links: [
-    { to: "/identifier", label: "nav.identify", icon: "tag", n: counts.value?.waiting },
-  ] },
-  { title: "", links: [
-    { to: "/choisir", label: "nav.choose", icon: "heart", n: counts.value?.shortlist },
-    { to: "/a-imprimer", label: "nav.printQueue", icon: "queue", n: counts.value?.queue },
-    { to: "/materiaux", label: "nav.workshop", icon: "spool" },
-  ] },
+/** Three places; the pages of a place are tabs at the top of each. */
+const LIBRARY: Link[] = [{ to: "/", label: "nav.library", icon: "library" }]
+const PRINTING: Link[] = [{ to: "/a-imprimer", label: "nav.printQueue", icon: "queue" }, { to: "/choisir", label: "nav.choose", icon: "heart" }, { to: "/historique", label: "nav.history", icon: "history" }, { to: "/materiaux", label: "nav.materials", icon: "spool" }, { to: "/imprimantes", label: "nav.printers", icon: "printer" }]
+const ARRIVALS: Link[] = [{ to: "/identifier", label: "nav.identify", icon: "tag" }, { to: "/files", label: "nav.add", icon: "add" }, { to: "/a-nettoyer", label: "nav.cleanup", icon: "broom" }, { to: "/rangement", label: "nav.organize", icon: "inbox" }]
+const places = computed(() => [
+  { label: "nav.library", icon: "library", links: LIBRARY, n: 0 },
+  { label: "nav.printing", icon: "printer", links: PRINTING, n: counts.value?.queue ?? 0 },
+  { label: "nav.arrivals", icon: "inbox", links: ARRIVALS, n: (counts.value?.waiting ?? 0) + (counts.value?.drops ?? 0) },
 ])
-const here = (to: string) => (to === "/" ? route.path === "/" || route.path.startsWith("/models/") : route.path === to || !!tabs.value && tabs.value[0]!.to === to)
-const category = computed(() => (route.path === "/" && typeof route.query.category === "string" ? route.query.category : null))
+const inside = (links: Link[]) => links.some((l) => l.to === route.path) || (links === LIBRARY && route.path.startsWith("/models/"))
+const tabs = computed(() => places.value.find((p) => p.links.length > 1 && inside(p.links))?.links ?? null)
+const count = (to: string) => ({ "/identifier": counts.value?.waiting, "/files": counts.value?.drops, "/a-imprimer": counts.value?.queue, "/choisir": counts.value?.shortlist })[to] || 0
+const ground = useGround()
 </script>
 
 <template>
   <NuxtPage v-if="bare" />
-  <div v-else id="shell">
-    <header class="phone">
-      <button :aria-label="t('nav.main')" :aria-expanded="drawer" @click="drawer = !drawer"><AppIcon name="menu" :size="22" /></button>
+  <div v-else id="shell" :class="{ over: ground }" :style="ground ? { '--ground': ground } : undefined">
+    <header id="bar">
       <NuxtLink to="/" class="brand">Atelier</NuxtLink>
-      <button :aria-label="t('palette.open')" @click="palette = true"><AppIcon name="find" :size="22" /></button>
-    </header>
-    <div v-if="drawer" class="veil" @click="drawer = false" />
-    <aside id="side" class="rail" :class="{ open: drawer }">
-      <NuxtLink to="/" class="brand wide">Atelier</NuxtLink>
-      <NuxtLink to="/files" class="give" :class="{ on: route.path === '/files' }" :aria-current="route.path === '/files' ? 'page' : undefined"><AppIcon name="add" /> <span>{{ t("nav.add") }}</span> <span v-if="counts?.drops" class="num">{{ counts.drops }}</span></NuxtLink>
       <nav :aria-label="t('nav.main')">
-        <div v-for="(g, i) in groups" :key="i" class="group">
-          <p v-if="g.title">{{ t(g.title) }}</p>
-          <template v-for="l in g.links" :key="l.to">
-            <NuxtLink :to="l.to" :class="{ on: here(l.to) && !(l.to === '/' && category) }" :aria-current="here(l.to) ? 'page' : undefined">
-              <AppIcon :name="(l.icon as any)" /> <span>{{ t(l.label) }}</span> <span v-if="l.n" class="num">{{ l.n.toLocaleString() }}</span>
-            </NuxtLink>
-            <template v-if="l.to === '/' && counts && counts.categories.length > 1">
-              <NuxtLink v-for="c in counts.categories" :key="c.value" class="sub" :to="{ path: '/', query: { category: c.value } }" :class="{ on: category === c.value }">
-                <span>{{ categoryName(c.value) }}</span> <span class="num">{{ c.count.toLocaleString() }}</span>
-              </NuxtLink>
-            </template>
-          </template>
-        </div>
+        <NuxtLink v-for="p in places" :key="p.label" :to="p.links[0]!.to" :class="{ on: inside(p.links) }" :aria-current="inside(p.links) ? 'page' : undefined">
+          <AppIcon :name="(p.icon as any)" :size="22" /><span>{{ t(p.label) }}</span><span v-if="p.n" class="n num">{{ p.n.toLocaleString() }}</span>
+        </NuxtLink>
       </nav>
-      <div class="foot">
-        <p v-if="activity" class="busy" role="status">
-          <span>{{ t(`activity.${activity.what}`) }}</span>
-          <template v-if="activity.total"><span class="num">{{ Math.min(99, Math.floor(100 * (activity.done ?? 0) / activity.total)) }} %</span><progress :value="activity.done ?? 0" :max="activity.total" /></template>
-        </p>
-        <NuxtLink to="/reglages" :class="{ on: route.path === '/reglages' }"><AppIcon name="settings" /> <span>{{ t("nav.settings") }}</span></NuxtLink>
-        <div class="tools">
-          <button :title="t(`theme.${theme}`)" :aria-label="t(`theme.${theme}`)" @click="cycleTheme">
-            <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="6.5" :fill="theme === 'dark' ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.6" /><path v-if="theme === 'auto'" d="M9 2.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" /></svg>
-          </button>
-          <button :aria-label="t('lang.switch')" @click="setLocale(locale === 'fr' ? 'en' : 'fr')">{{ locale === "fr" ? "FR" : "EN" }}</button>
-          <button v-if="user" class="out" :title="user.username" @click="logout">{{ t("auth.logout") }}</button>
+      <p v-if="activity" class="busy" role="status">
+        <span>{{ t(`activity.${activity.what}`) }}</span>
+        <template v-if="activity.total"><span class="num">{{ Math.min(99, Math.floor(100 * (activity.done ?? 0) / activity.total)) }} %</span><progress :value="activity.done ?? 0" :max="activity.total" /></template>
+      </p>
+      <button class="seek" :aria-label="t('palette.open')" @click="palette = true"><AppIcon name="find" /><span>{{ t("palette.placeholder") }}</span></button>
+      <NuxtLink to="/files" class="round" :aria-label="t('nav.add')" :title="t('nav.add')"><AppIcon name="add" :size="20" /></NuxtLink>
+      <div class="menu" @focusout="(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) drawer = false }">
+        <button class="round" :aria-label="t('nav.more')" :title="t('nav.more')" :aria-expanded="drawer" @click="drawer = !drawer"><AppIcon name="settings" :size="20" /></button>
+        <div v-if="drawer" class="sheet">
+          <NuxtLink to="/reglages">{{ t("nav.settings") }}</NuxtLink>
+          <button @click="cycleTheme">{{ t(`theme.${theme}`) }}</button>
+          <button @click="setLocale(locale === 'fr' ? 'en' : 'fr')">{{ locale === "fr" ? "English" : "Français" }}</button>
+          <button v-if="user" @click="logout">{{ t("auth.logout") }} <span class="muted">{{ user.username }}</span></button>
         </div>
       </div>
-    </aside>
+    </header>
     <div id="content">
-      <nav v-if="tabs" class="tabs" :aria-label="t('nav.section')"><NuxtLink v-for="s in tabs" :key="s.to" :to="s.to" :aria-current="route.path === s.to ? 'page' : undefined">{{ t(s.label) }}</NuxtLink></nav>
+      <nav v-if="tabs" class="tabs" :aria-label="t('nav.section')"><NuxtLink v-for="s in tabs" :key="s.to" :to="s.to" :aria-current="route.path === s.to ? 'page' : undefined">{{ t(s.label) }} <span v-if="count(s.to)" class="num">{{ count(s.to).toLocaleString() }}</span></NuxtLink></nav>
       <NuxtPage />
     </div>
     <div v-if="dragging && route.path !== '/files'" class="landing"><strong>{{ t("drop.anywhere") }}</strong></div>
@@ -137,52 +115,50 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
 </template>
 
 <style scoped>
-#shell { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; }
-#side { position: sticky; top: var(--rail-gap); height: calc(100vh - 2 * var(--rail-gap)); margin: var(--rail-gap) 0 var(--rail-gap) var(--rail-gap); border-radius: var(--rail-r); background: var(--rail); color: var(--rail-text); display: flex; flex-direction: column; overflow-y: auto; padding: 1.2rem 0.8rem 0.8rem; scrollbar-width: thin; scrollbar-color: var(--rail-on) transparent; }
-.brand { color: var(--rail-text); font-weight: 750; font-size: 1.35rem; letter-spacing: -0.035em; }
-.brand:hover { text-decoration: none; }
-.brand.wide { padding: 0.1rem 0.7rem 1.1rem; }
-.give { display: flex; align-items: center; gap: 0.55rem; padding: 0.55rem 0.85rem; margin-bottom: 1.1rem; border-radius: var(--r-b); background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.give:hover { text-decoration: none; filter: brightness(1.08); }
-.give .num { margin-left: auto; padding: 0 0.45rem; border-radius: 99px; background: var(--on-accent); color: var(--accent); font-size: 0.8rem; }
-.landing { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--veil); pointer-events: none; }
-.landing strong { padding: 1.6rem 2.4rem; border-radius: var(--r-l); background: var(--panel); border: 2px dashed var(--accent); font-size: 1.25rem; }
-.group { margin-bottom: 1rem; }
-.group p { margin: 0 0 0.25rem; padding: 0 0.7rem; font-size: 0.82rem; color: var(--rail-muted); }
-#side nav a, .foot a { position: relative; display: flex; align-items: center; gap: 0.65rem; padding: 0.45rem 0.7rem; border-radius: var(--r-b); color: var(--rail-text); }
-#side nav a:hover, .foot a:hover { background: var(--rail-hover); text-decoration: none; }
-#side nav a .num { margin-left: auto; color: var(--rail-muted); font-size: 0.84rem; }
-#side nav a.sub { padding-block: 0.28rem; padding-left: 2.45rem; font-size: 0.92rem; color: var(--rail-muted); }
-#side nav a.on, .foot a.on { background: var(--rail-on); color: var(--rail-on-text); font-weight: 600; }
-#side nav a.on .num { color: inherit; opacity: 0.75; }
-.tabs { display: flex; gap: 1.5rem; margin: 1.6rem 2rem 0; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
-.tabs a { padding: 0 0 0.7rem; border-bottom: 3px solid transparent; color: var(--muted); white-space: nowrap; font-size: 1.12rem; font-weight: 600; letter-spacing: -0.015em; }
+#shell { min-height: 100vh; }
+#bar { position: relative; z-index: 20; display: flex; align-items: center; gap: 0.7rem; padding: 1.1rem 3rem; background: var(--ground, transparent); --soft: var(--panel-2); }
+.over #bar { color: #fff; --soft: rgb(0 0 0 / 0.38); }
+.brand { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.045em; margin-right: 1.4rem; }
+.brand:hover, #bar a:hover { text-decoration: none; }
+#bar nav { display: flex; gap: 1.7rem; margin-right: auto; }
+#bar nav a { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; font-size: 1.08rem; font-weight: 600; border-block: 3px solid transparent; }
+#bar nav a:hover, #bar nav a.on { border-bottom-color: currentColor; }
+#bar nav svg { display: none; }
+.n { padding: 0.05rem 0.55rem; border-radius: 99px; background: var(--text); color: var(--bg); font-size: 0.85rem; }
+.over .n { background: #fff; color: var(--ground); }
+.seek { display: flex; align-items: center; gap: 0.6rem; width: min(19rem, 24vw); min-height: 2.9rem; padding: 0 1.1rem; border: 0; background: var(--soft); color: inherit; }
+.seek span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: 0.85; }
+.round { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; flex: none; padding: 0; border: 0; border-radius: 99px; background: var(--soft); color: inherit; }
+.menu { position: relative; }
+.sheet { position: absolute; right: 0; top: calc(100% + 0.5rem); min-width: 15rem; padding: 0.5rem; border-radius: var(--r-l); background: var(--panel); color: var(--text); box-shadow: 0 18px 50px rgb(0 0 0 / 0.35); }
+.sheet a, .sheet button { display: block; width: 100%; padding: 0.7rem 0.9rem; border: 0; border-radius: var(--r-m); background: none; color: inherit; text-align: left; font-weight: 500; }
+.sheet a:hover, .sheet button:hover { background: var(--panel-2); }
+.busy { display: grid; grid-template-columns: auto auto; gap: 0.25rem 0.7rem; margin: 0 0.6rem 0 0; font-size: 0.9rem; }
+.busy progress { grid-column: 1 / -1; width: 100%; height: 4px; border: 0; border-radius: 99px; overflow: hidden; background: var(--soft); }
+.busy progress::-webkit-progress-bar { background: var(--soft); }
+.busy progress::-webkit-progress-value { background: currentColor; }
+.busy progress::-moz-progress-bar { background: currentColor; }
+#bar :focus-visible { outline-color: currentColor; }
+.tabs { display: flex; gap: 0 2rem; max-width: 1800px; margin: 0.8rem auto 0; padding: 0 3rem; overflow-x: auto; scrollbar-width: none; }
+.tabs a { color: var(--muted); white-space: nowrap; font-size: 2rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1.3; }
+.tabs .num { font-size: 1rem; letter-spacing: 0; font-weight: 600; vertical-align: 0.7em; }
 .tabs a:hover { color: var(--text); text-decoration: none; }
-.tabs a[aria-current] { color: var(--text); border-color: var(--accent); }
+.tabs a[aria-current] { color: var(--text); }
 /* The tab already names the page. */
 .tabs + :deep(main) > h1, .tabs + :deep(main) > .head > h1, .tabs + :deep(main) > header > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.tabs + :deep(main) { padding-top: 1.3rem; }
-.foot { margin-top: auto; padding-top: 0.8rem; }
-.busy { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 0.6rem; margin: 0 0 0.6rem; padding: 0 0.7rem; font-size: 0.84rem; color: var(--rail-muted); }
-.busy progress { grid-column: 1 / -1; width: 100%; height: 4px; border: 0; border-radius: 99px; overflow: hidden; background: var(--rail-field); accent-color: var(--accent); }
-.busy progress::-webkit-progress-bar { background: var(--rail-field); }
-.busy progress::-webkit-progress-value { background: var(--accent); }
-.busy progress::-moz-progress-bar { background: var(--accent); }
-.tools { display: flex; align-items: center; margin-top: 0.3rem; }
-.tools button, .phone button { background: none; border: 0; color: var(--rail-muted); padding: 0.4rem 0.6rem; font-size: 0.9rem; }
-.tools button:hover { color: var(--rail-text); }
-.tools svg { display: block; }
-.out { margin-left: auto; }
-.phone { display: none; }
+.landing { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--veil); pointer-events: none; }
+.landing strong { padding: 1.6rem 2.4rem; border-radius: var(--r-l); background: var(--panel); border: 3px dashed var(--text); font-size: 1.4rem; }
+@media (max-width: 1150px) { .busy { display: none; } }
 @media (max-width: 900px) {
-  #shell { display: block; }
-  .phone { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20; padding: 0.3rem; background: var(--bg); }
-  .phone .brand { font-size: 1.2rem; color: var(--text); }
-  .phone button { color: var(--text); padding: 0.6rem; }
-  #side { position: fixed; z-index: 40; left: 0; top: 0; height: 100dvh; margin: 0; border-radius: 0 var(--rail-r) var(--rail-r) 0; width: min(18rem, 84vw); transform: translateX(-102%); visibility: hidden; transition: transform 0.18s ease-out, visibility 0.18s; }
-  #side.open { transform: none; visibility: visible; }
-  .tabs { margin: 0.6rem 0.9rem 0; gap: 1.1rem; }
-  .veil { position: fixed; inset: 0; z-index: 30; background: var(--veil); }
+  #bar { padding: 0.8rem 1.1rem; gap: 0.5rem; }
+  .brand { margin-right: auto; }
+  .seek { width: 2.9rem; padding: 0; justify-content: center; } .seek span { display: none; }
+  /* The three places stay under the thumb. */
+  #bar nav { position: fixed; z-index: 30; inset: auto 0 0; margin: 0; gap: 0; justify-content: space-around; padding: 0.3rem 0.5rem calc(0.3rem + env(safe-area-inset-bottom)); background: var(--panel); color: var(--text); border-top: 1px solid var(--border); }
+  #bar nav a { position: relative; flex: 1; flex-direction: column; justify-content: center; gap: 0.15rem; min-height: 3.2rem; border: 0; font-size: 0.85rem; color: var(--muted); }
+  #bar nav a.on { color: var(--text); }
+  #bar nav svg { display: block; }
+  .n { position: absolute; top: 0; left: 54%; background: var(--text) !important; color: var(--bg) !important; font-size: 0.72rem; padding: 0 0.4rem; }
+  .tabs { padding: 0 1.1rem; gap: 0 1.2rem; } .tabs a { font-size: 1.5rem; }
 }
-@media (prefers-reduced-motion: reduce) { #side { transition: none; } }
 </style>

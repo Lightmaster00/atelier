@@ -2,73 +2,39 @@
  * Atelier. Colours and shapes live here; pages only use these names.
  */
 :root {
-  --side: 15.5rem; --r-s: 6px; --r-m: 12px; --r-l: 16px; --r-b: 10px; --rail-gap: 0.75rem; --rail-r: 20px; --veil: rgb(16 18 26 / 0.45);
+  --r-s: 8px; --r-m: 14px; --r-l: 20px; --r-p: 22px; --r-b: 99px; --veil: rgb(8 6 10 / 0.6);
 }
 :root {
   color-scheme: light;
-  --bg: #f3f4f6;
-  --panel: #fff;
-  --panel-2: #e7e9ee;
-  --text: #14161c;
-  --muted: #5d6370;
-  --border: #dadde4;
-  --accent: #2b55f5;
-  --on-accent: #fff;
-  --accent-soft: #dfe6ff;
-  --ok: #177a45;
-  --warn: #8a5a00;
-  --bad: #c22f3d;
-  --rail: #fff;
-  --rail-text: #14161c;
-  --rail-muted: #5d6370;
-  --rail-field: #eef0f4;
-  --rail-hover: #f1f3f7;
-  --rail-on: #14161c;
-  --rail-on-text: #fff;
-  --scene: #dfe2ea;
-  --scene-image: radial-gradient(circle at 50% 35%,#f7f8fb,#cfd4df);
-  --scene-text: #14161c;
+  --bg: #f6f4f5; --panel: #fff; --panel-2: #e8e4e7; --text: #17141a; --muted: #625b66; --border: #d9d3d8;
+  --accent: #17141a; --on-accent: #fff; --accent-soft: #e4dfe3;
+  --ok: #17713f; --warn: #7d5200; --bad: #b3261e;
+  --scene: #2f2a35; --scene-text: #fff;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #17181c;
-  --panel: #212329;
-  --panel-2: #2e3139;
-  --text: #eceef3;
-  --muted: #a0a6b4;
-  --border: #383c46;
-  --accent: #8aa4ff;
-  --on-accent: #10142a;
-  --accent-soft: #2a3563;
-  --ok: #66cc92;
-  --warn: #e6b65c;
-  --bad: #ff8f95;
-  --rail: #212329;
-  --rail-text: #eceef3;
-  --rail-muted: #a0a6b4;
-  --rail-field: #17181c;
-  --rail-hover: #2a2d35;
-  --rail-on: #eceef3;
-  --rail-on-text: #17181c;
-  --scene: #2a2d36;
-  --scene-image: radial-gradient(circle at 50% 35%,#3d424f,#1e2026);
-  --scene-text: #eceef3;
+  --bg: #0e0c10; --panel: #1c1920; --panel-2: #2b2730; --text: #f7f3f1; --muted: #b3aab4; --border: #3b3641;
+  --accent: #f7f3f1; --on-accent: #17141a; --accent-soft: #38323f;
+  --ok: #8fe0a2; --warn: #ffd24a; --bad: #ff9a8c;
+  --scene: #2f2a35; --scene-text: #fff;
 }
 
 * { box-sizing: border-box; }
 html { scroll-padding-top: 1rem; }
-body { margin: 0; background: var(--bg); color: var(--text); font-family: "Onest Variable", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px; line-height: 1.45; letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
-a { color: var(--accent); text-decoration: none; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Bricolage Grotesque Variable", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+p a, dd a { text-decoration: underline; text-underline-offset: 0.18em; }
 a:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Behind 3D models: lit from above, darker towards the floor. */
-.scene { background: var(--scene-image, var(--scene)); color: var(--scene-text); }
+.scene { background: var(--scene); color: var(--scene-text); --accent: #ffd24a; --accent-soft: #4a4253; }
 
-main, .page { max-width: 1560px; margin: 0; padding: 1.6rem 2rem 4rem; }
-h1 { font-size: 2rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.035em; margin: 0 0 1rem; text-wrap: balance; overflow-wrap: anywhere; }
-h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -0.02em; margin: 1.6rem 0 0.7rem; }
-input, select, textarea, button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-b); padding: 0.48rem 0.85rem; }
+main, .page { max-width: 1800px; margin: 0 auto; padding: 1.4rem 3rem 4rem; }
+h1 { font-size: 2.9rem; line-height: 1; font-weight: 800; letter-spacing: -0.045em; margin: 0 0 1rem; text-wrap: balance; overflow-wrap: anywhere; }
+h2 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; margin: 1.6rem 0 0.7rem; }
+input, select, textarea, button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-b); padding: 0.55rem 1.1rem; }
+textarea { border-radius: var(--r-m); }
 input::placeholder { color: var(--muted); opacity: 1; }
 input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); padding: 0; }
 select { appearance: none; padding-right: 2rem; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%); background-size: 5px 5px; background-position: right 1.05rem center, right 0.78rem center; background-repeat: no-repeat; text-overflow: ellipsis; }
@@ -111,9 +77,12 @@ tbody tr:last-child td { border-bottom: 0; }
 .blank strong { display: block; color: var(--text); font-size: 1.1rem; margin-bottom: 0.3rem; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 900px) {
-  main, .page { padding: 1rem 0.9rem 6rem; }
-  h1 { font-size: 1.5rem; }
-  .toolbar .end { margin-left: 0; flex-wrap: wrap; }
+  main, .page { padding: 1rem 1.1rem 7rem; }
+  h1 { font-size: 2.1rem; }
+  /* One line that slides, not four stacked. */
+  .toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1.1rem; padding: 3px 1.1rem; }
+  .toolbar > *, .toolbar .end > * { flex: none; }
+  .toolbar .end { margin-left: 0; }
   .toolbar select { max-width: 46vw; }
   .panel { overflow-x: auto; }
   .seg button { padding-inline: 0.6rem; font-size: 0.9rem; white-space: nowrap; }

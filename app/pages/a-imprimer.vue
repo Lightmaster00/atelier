@@ -53,7 +53,7 @@ const clearDone = () => act(() => $fetch("/api/print-queue/done", { method: "DEL
         <header><h2>{{ t(`queue.status.${g.status}`) }} <span class="muted num">{{ g.items.length }}</span></h2><button v-if="g.status === 'fait'" class="ghost" @click="clearDone">{{ t("queue.clearDone") }}</button></header>
         <ul :class="g.status">
           <li v-for="i in g.items" :key="i.id">
-            <NuxtLink :to="`/models/${i.model_id}`" class="pic" :aria-label="title(i)"><ModelPicture :cover="i.cover" :drawing="i.drawing" /></NuxtLink>
+            <NuxtLink :to="`/models/${i.model_id}`" class="pic" :aria-label="title(i)"><ModelPicture :cover="i.cover" :drawing="i.drawing" :seed="i.model_id" /></NuxtLink>
             <div>
               <NuxtLink :to="`/models/${i.model_id}`"><strong>{{ title(i) }}</strong></NuxtLink>
               <span class="muted small">{{ [i.license, i.variant_name === "Racine" ? null : i.variant_name].filter(Boolean).join(", ") }}</span>

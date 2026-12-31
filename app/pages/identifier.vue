@@ -138,7 +138,7 @@ const subtitle = (i: Item) => (i.license && i.license !== "Original" ? i.license
           <div class="cards">
             <article v-for="i in data.items" :key="i.id" class="card" :class="{ picked: chosen.has(i.id), open: open?.id === i.id }">
               <button class="face" :aria-label="t('identify.look', { name: i.name })" @click="look(i)">
-                <ModelPicture :cover="i.cover_url" :drawing="i.render_url" />
+                <ModelPicture :cover="i.cover_url" :drawing="i.render_url" :seed="i.id" />
                 <strong>{{ i.name }}</strong>
               </button>
               <span v-if="subtitle(i)" class="small muted">{{ subtitle(i) }}</span>
@@ -151,7 +151,7 @@ const subtitle = (i: Item) => (i.license && i.license !== "Original" ? i.license
 
         <aside v-if="open" class="side" :aria-label="open.name">
           <button class="ghost shut" :aria-label="t('peek.close')" @click="open = null"><AppIcon name="close" /></button>
-          <NuxtLink :to="`/models/${open.id}`"><ModelPicture :key="open.id" :cover="open.cover_url" :drawing="open.render_url" /></NuxtLink>
+          <NuxtLink :to="`/models/${open.id}`"><ModelPicture :key="open.id" :cover="open.cover_url" :drawing="open.render_url" :seed="open.id" /></NuxtLink>
           <p class="small muted path">{{ short(open.path) }}</p>
           <p v-if="open.note" class="small bad">{{ open.note }}</p>
           <form @submit.prevent="accept">

@@ -27,7 +27,7 @@ async function queue() {
   <aside class="peek" :aria-label="t('peek.title')">
     <button class="shut" :aria-label="t('peek.close')" @click="emit('close')"><AppIcon name="close" /></button>
     <template v-if="data">
-      <ModelPicture :key="id" :cover="pictures[shot]?.large" :drawing="data.model.render ? `/api/preview/${data.model.render}` : null" />
+      <ModelPicture :key="id" :cover="pictures[shot]?.large" :drawing="data.model.render ? `/api/preview/${data.model.render}` : null" :seed="id" />
       <div v-if="pictures.length > 1" class="strip">
         <button v-for="(p, i) in pictures" :key="p.small" :aria-pressed="i === shot" :aria-label="t('peek.photo', { n: i + 1 })" @click="shot = i"><img :src="p.small" alt="" loading="lazy" /></button>
       </div>
@@ -55,7 +55,7 @@ async function queue() {
 </template>
 
 <style scoped>
-.peek { position: sticky; top: 1.6rem; max-height: calc(100vh - 3.2rem); overflow-y: auto; background: var(--panel); border-radius: var(--r-l); padding: 1rem; scrollbar-width: thin; }
+.peek { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; background: var(--panel); border-radius: var(--r-l); padding: 1rem; scrollbar-width: thin; }
 .shut { position: absolute; z-index: 1; top: 1.4rem; right: 1.4rem; padding: 0.4rem; border: 0; }
 .peek > .picture { border-radius: var(--r-m); }
 .strip { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 4px; }
@@ -66,6 +66,7 @@ h2 { font-size: 1.3rem; line-height: 1.2; margin: 0.9rem 0 0.2rem; overflow-wrap
 .links { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; margin: 0 0 0.9rem; }
 .acts { display: flex; gap: 0.45rem; }
 .acts .primary { flex: 1; }
+.acts > * { white-space: nowrap; padding-inline: 0.9rem; }
 .acts [aria-pressed="true"] { color: var(--accent); }
 dl { margin: 1rem 0 0; }
 dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.42rem 0; border-top: 1px solid var(--border); }
