@@ -1,0 +1,57 @@
+import { after, test } from "node:test"
+import assert from "node:assert/strict"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+
+const base = mkdtempSync(path.join(tmpdir(), "atelier-photos-"))
+process.env.ATELIER_LIBRARY_PATH = path.join(base, "parts")
+process.env.ATELIER_APPDATA = path.join(base, "appdata")
+process.env.ATELIER_LAYOUT = "category/license/creator/collection/model"
+after(() => rmSync(base, { recursive: true, force: true }))
+const { STUDIOS, studioOf, depicts, ensurePhotoJobs } = await import("../shared/photos")
+const { nextPhoto } = await import("../robot/photos")
+const { scanLibrary } = await import("../robot/inventory")
+const { getDb } = await import("../shared/db")
+
+const stlflix = STUDIOS[0]!
+const page = (title: string) => `<meta property="og:image" content="https://platform.stlflix.com/img/stlflix-og-image.jpg"><h1 class="a">${title} </h1><img src="https://stlflix.b-cdn.net/bolacha_9e.jpg"><img src="https://stlflix.b-cdn.net/Skull_Candle_1_ea5d.jpg?format=webp&amp;width=320">`
+
+test("the page of a studio counts only when it bears the very name", () => {
+  assert.deepEqual(stlflix.pages("Blaze, the Dragon Phone Guardian"), ["https://platform.stlflix.com/product/blaze-the-dragon-phone-guardian"])
+  assert.deepEqual(stlflix.pages("3D-Printed Easter Eggs").map((p) => p.split("/").pop()), ["3d-printed-easter-eggs", "easter-eggs"])
+  assert.equal(stlflix.pages("SnowAlien")[0]!.split("/").pop(), "snow-alien")
+  assert.equal(stlflix.read(page("Skull Candle"), "Skull Candle"), "https://stlflix.b-cdn.net/Skull_Candle_1_ea5d.jpg?format=webp&width=1400")
+  assert.ok(stlflix.read(page("Buccollapsible #2: Hawkeye Jack"), "Buccollapsible 2 Hawkeye Jack"))
+  assert.equal(stlflix.read(page("Page not found"), "Skull Candle"), null)
+  assert.equal(stlflix.read(page("Skull Bowl"), "Skull Candle"), null)
+  assert.equal(studioOf("STLFLIX"), stlflix)
+  assert.equal(studioOf("Loot Studios"), null)
+})
+
+test("a picture from the search must name the studio and every word of the model", () => {
+  const c = (title: string, url = "https://example.com/a", image = "https://example.com/a.jpg") => ({ source: "web", site: "example.com", title, url, image })
+  const says = (name: string, title: string, ...more: string[]) => depicts(c(title, ...(more as [])), name, "Loot Studios")
+  assert.ok(says("Drow Arachnomancer", "Drow Arachnomancer - Loot Studios 32mm miniature"))
+  assert.ok(says("Goblin King", "Painted mini, Loot Studios", "https://blog.lootstudios.com/goblin-king"))
+  assert.ok(!says("Drow Arachnomancer", "Drow Priestess - Loot Studios"))
+  assert.ok(!says("Drow Arachnomancer", "Drow Arachnomancer by another studio"))
+  assert.ok(!says("Crossbowman", "Toll Collectors bundle with Crossbowman, Loot Studios"))
+  assert.ok(!says("STL", "STL Loot Studios"))
+})
+
+test("models that only lack a photo, studios with their own pages first, one try each", async () => {
+  const put = (rel: string, file = "part.stl") => { const d = path.join(base, "parts", rel); mkdirSync(d, { recursive: true }); writeFileSync(path.join(d, file), "solid a\nendsolid a\n") }
+  put("figures/Original/Loot Studios/Uncategorized/Grick"); put("home/Original/Stlflix/Uncategorized/Skull Candle")
+  put("home/Original/Unknown Creator/Uncategorized/Nobody"); put("home/Original/Stlflix/Uncategorized/Seen"); put("home/Original/Stlflix/Uncategorized/Seen", "photo.jpg")
+  await scanLibrary()
+  const db = getDb(), none = new Set<number>()
+  const first = nextPhoto(db, true, none)!
+  assert.equal(first.name, "Skull Candle")
+  assert.equal(nextPhoto(db, true, new Set([first.id]))!.name, "Grick")
+  assert.equal(nextPhoto(db, false, new Set([first.id])), null, "without a search engine, only the studios")
+  ensurePhotoJobs(db)
+  db.prepare("INSERT INTO photo_jobs (model_id, status) SELECT id, 'refused' FROM models WHERE name = 'Skull Candle'").run()
+  db.prepare("INSERT INTO photo_jobs (model_id, status) SELECT id, 'none' FROM models WHERE name = 'Grick'").run()
+  assert.equal(nextPhoto(db, true, none), null)
+})

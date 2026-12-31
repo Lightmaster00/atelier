@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.13.0 — December 31, 2026
+
+- The robot looks for the photo of the models that only lack one: on the page of the studio when it has one per model (STLFLIX), else in the picture search, where the studio and every word of the name must be read. It runs with the automatic identification.
+- The page of a model says where its photo was found, and "Not this model" takes it back for good.
+- The generic picture that sites show for every link is no longer taken for a photo.
+- Files added by the robot or the page of a model belong to the owner of the library.
+
 ## 0.12.0 — December 31, 2026
 
 - Three states for the models: complete (3D parts, universe, creator, photo), no photo, to finish. They are counted at the top of the library and sort themselves: a model changes state as soon as it gets what it lacked.

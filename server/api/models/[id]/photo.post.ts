@@ -2,6 +2,7 @@ import { existsSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import sharp from "sharp"
 import { getDb } from "~~/shared/db"
+import { handOver } from "../../../../robot/owner"
 import { scanOne } from "../../../../robot/inventory"
 
 const EXTS: Record<string, string> = { jpeg: ".jpg", png: ".png", webp: ".webp" }
@@ -21,6 +22,7 @@ export default defineEventHandler(async (event) => {
   let n = 1, file = path.join(m.path, `photo${ext}`)
   while (existsSync(file)) file = path.join(m.path, `photo_${++n}${ext}`)
   writeFileSync(file, data, { flag: "wx" })
+  handOver(m.path, true)
   scanOne(m.path)
   return { ok: true }
 })

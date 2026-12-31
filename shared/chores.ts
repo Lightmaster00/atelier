@@ -27,7 +27,7 @@ const read = <T>(db: Database.Database, key: string): T | null => {
 }
 
 /** What the robot is busy with, for the menu. */
-export interface Activity { what: "scan" | "corrections" | ChoreKind; done?: number; total?: number; at: number }
+export interface Activity { what: "scan" | "corrections" | "photos" | ChoreKind; done?: number; total?: number; at: number }
 let told = 0
 export function say(db: Database.Database, a: Omit<Activity, "at">, now = false) {
   if (!now && Date.now() - told < 1500) return

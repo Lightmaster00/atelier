@@ -1,5 +1,6 @@
 import { getDb } from "~~/shared/db"
 import { getTags, lacks } from "~~/shared/library"
+import { photoJob } from "~~/shared/photos"
 import { modelUp, summarize } from "~~/shared/summary"
 
 /** Model page: metadata, variants, files (with dimensions), history. */
@@ -43,5 +44,6 @@ export default defineEventHandler((event) => {
     )
     .all(id)
 
-  return { model, up: modelUp(db, id), tags: getTags(db, id), lacks: lacks(model), variants, files: filesWithDims, prints, summary: summarize(db, id) }
+  const job = photoJob(db, id)
+  return { model, web_photo: job?.status === "found" && job.file ? { site: job.site, page: job.page } : null, up: modelUp(db, id), tags: getTags(db, id), lacks: lacks(model), variants, files: filesWithDims, prints, summary: summarize(db, id) }
 })

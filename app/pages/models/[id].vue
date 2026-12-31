@@ -16,7 +16,7 @@ const { t, tCompleteness, tType, tFit, tResult } = useI18n()
 const route = useRoute()
 const id = Number(route.params.id)
 
-const data = ref<{ model: Record<string, any>; up: Up; tags: string[]; lacks: string[]; variants: Variant[]; files: FileRow[]; prints: PrintRow[]; summary: Summary } | null>(null)
+const data = ref<{ model: Record<string, any>; up: Up; tags: string[]; lacks: string[]; web_photo: { site: string; page: string } | null; variants: Variant[]; files: FileRow[]; prints: PrintRow[]; summary: Summary } | null>(null)
 const printers = ref<Printer[]>([])
 const stock = ref<Array<Record<string, any>>>([])
 
@@ -213,6 +213,11 @@ async function addPhoto(e: Event) {
   input.value = ""
 }
 
+async function wrongPhoto() {
+  editError.value = ""
+  try { await $fetch(`/api/models/${id}/photo`, { method: "DELETE" }); if (stage.value === "photos") stage.value = "3d"; photo.value = 0; await load() } catch (err: any) { editError.value = t("common.failed", { msg: err.statusMessage ?? err.message }) }
+}
+
 async function setStatus(status: string | null) {
   await $fetch(`/api/models/${id}/status`, { method: "POST", body: { manual_status: status } })
   await load()
@@ -356,6 +361,7 @@ async function recordPrint() {
         <div v-if="!data.model.held" class="lacks">
           <p v-if="data.lacks.length">{{ t("state.lacks", { what: data.lacks.map((l) => t(`lack.${l}`)).join(", ") }) }}</p>
           <label class="photo-add"><input type="file" accept="image/jpeg,image/png,image/webp" class="sr" :disabled="adding" @change="addPhoto" />{{ adding ? "…" : t("state.addPhoto") }}</label>
+          <p v-if="data.web_photo" class="small from">{{ t("photo.from") }} <a :href="data.web_photo.page" target="_blank" rel="noopener noreferrer">{{ data.web_photo.site }}</a> <button class="small" @click="wrongPhoto">{{ t("photo.wrong") }}</button></p>
         </div>
         <div class="marks">
           <label><input type="checkbox" :checked="data.model.manual_status === 'verifie_complet'" @change="setStatus(data.model.manual_status === 'verifie_complet' ? null : 'verifie_complet')" />{{ t("status.verifiedComplete") }}</label>
@@ -548,6 +554,8 @@ dd { margin: 0; font-weight: 600; }
 .about { white-space: pre-line; max-width: 65ch; }
 .lacks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 1rem; }
 .lacks p { margin: 0; font-weight: 600; }
+.lacks .from { font-weight: 400; flex-basis: 100%; }
+.from button { margin-left: 0.5rem; }
 .photo-add { position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.1rem; border-radius: 99px; background: var(--panel); font-weight: 600; cursor: pointer; }
 .photo-add:focus-within { outline: 2px solid #fff; outline-offset: 2px; }
 .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1.2rem; margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--border); }

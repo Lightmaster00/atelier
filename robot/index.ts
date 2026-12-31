@@ -7,6 +7,7 @@ import { correctionsLoop } from "./corrections"
 import { choresLoop } from "./chores"
 import { dropsLoop, resumeDrops, watchArrivals } from "./drops"
 import { finishOrganize, organizeLoop } from "./organize"
+import { photosLoop } from "./photos"
 import { makeCovers, pruneThumbs } from "./thumbs"
 import { getDb } from "../shared/db"
 
@@ -89,6 +90,7 @@ async function main() {
   setTimeout(pass, fresh ? DAY - age : DAY)
 
   void identifyLoop()
+  void photosLoop()
   console.log(`[robot] loop running, next full pass in ${Math.round((fresh ? DAY - age : DAY) / 3_600_000)} h`)
 
   // Dimensions, volumes, previews and pictures: in the background, in short slices, so a first
