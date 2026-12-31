@@ -155,9 +155,9 @@ export async function applyIdentity(modelId: number, filing: Filing, from: Parti
   db.transaction(() => {
     db.prepare("INSERT INTO identify_moves (model_id, from_path, to_path, meta_before, image, was_held, by, name_before, name_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(m.id, m.path, target, before, imageAdded ? imageName : null, m.held, by, m.name, filing.name)
-    db.prepare(`UPDATE models SET path = ?, held = 0, name = ?, creator = ?, license = ?, collection = ?,
+    db.prepare(`UPDATE models SET path = ?, held = 0, name = ?, creator = ?, license = ?, collection = ?, category = COALESCE(?, category),
         description = COALESCE(?, description), source_url = COALESCE(?, source_url), updated_at = datetime('now') WHERE id = ?`)
-      .run(target, filing.name, creator ?? UNKNOWN_CREATOR, filing.license || null, filing.collection, web.description ?? null, web.source_url ?? null, m.id)
+      .run(target, filing.name, creator ?? UNKNOWN_CREATOR, filing.license || null, filing.collection, filing.category || null, web.description ?? null, web.source_url ?? null, m.id)
     if (web.tags?.length && !meta.locks.tags) setTags(db, m.id, cleanTags([...(meta.tags ?? []), ...web.tags]))
     if (imageAdded) {
       db.prepare("INSERT INTO model_files (model_id, rel_path, ext, size, is_image, geometry_done, thumb) VALUES (?, ?, ?, ?, 1, 1, ?)")

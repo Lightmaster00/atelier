@@ -22,7 +22,7 @@ const stock = ref<Array<Record<string, any>>>([])
 
 // Manual edit (locked on the robot side)
 const editing = ref(false)
-const editForm = reactive({ license: "", character: "", creator: "", type: "", tags: "" })
+const editForm = reactive({ name: "", category: "", collection: "", license: "", character: "", creator: "", type: "", tags: "" })
 const editError = ref("")
 
 // Part selection + Print panel
@@ -100,8 +100,9 @@ async function loadMore() {
   more.value = rows.filter((r) => r.id !== id).slice(0, 8)
   moreOf.value = of
 }
-const { nobody } = useLibraryNames()
-const { refresh: refreshCounts } = useOverview()
+const { nobody, categoryName } = useLibraryNames()
+const { counts, refresh: refreshCounts } = useOverview()
+const categories = computed(() => [...new Set(["figures", "tabletop", "home", "tools", ...(counts.value?.categories.map((c) => c.value) ?? []), data.value?.model.category])].filter(Boolean) as string[])
 async function queueNow() { await addToQueue(); refreshCounts() }
 
 function toggle(fileId: number) {
@@ -144,6 +145,9 @@ function toggleAll() {
 
 function startEdit() {
   const m = data.value!.model
+  editForm.name = m.name ?? ""
+  editForm.category = m.category ?? ""
+  editForm.collection = m.collection === "Uncategorized" ? "" : m.collection ?? ""
   editForm.license = m.license ?? ""
   editForm.character = m.character_name ?? ""
   editForm.creator = m.creator ?? ""
@@ -167,6 +171,21 @@ async function saveEdit() {
       editError.value = t("common.failed", { msg: err.statusMessage ?? err.message })
       return
     }
+  }
+  // Name, category and collection are folders: the model moves.
+  const place: Record<string, string> = {}
+  for (const k of ["name", "category"] as const) if (editForm[k].trim() && editForm[k].trim() !== (m[k] ?? "")) place[k] = editForm[k]
+  const collection = editForm.collection.trim() || "Uncategorized"
+  if (collection !== (m.collection || "Uncategorized")) place.collection = collection
+  if (Object.keys(place).length && !m.held) {
+    try {
+      const res = await $fetch<{ failed: Array<{ error: string }> }>("/api/models/move", { method: "POST", body: { ids: [id], ...place } })
+      if (res.failed.length) { editError.value = t("common.failed", { msg: res.failed[0]!.error }); await load(); return }
+    } catch (err: any) {
+      editError.value = t("common.failed", { msg: err.statusMessage ?? err.message })
+      return
+    }
+    refreshCounts()
   }
   editing.value = false
   await load()
@@ -314,6 +333,11 @@ async function recordPrint() {
           <button v-if="!editing" class="ghost" @click="startEdit">{{ t("model.edit") }}</button>
         </div>
         <form v-if="editing" class="edit" @submit.prevent="saveEdit">
+          <template v-if="!data.model.held">
+            <label class="wide">{{ t("list.name") }}<input v-model="editForm.name" required maxlength="200" /></label>
+            <label>{{ t("filter.category") }}<select v-model="editForm.category"><option v-for="c in categories" :key="c" :value="c">{{ categoryName(c) }}</option></select></label>
+            <label>{{ t("filter.collection") }}<input v-model="editForm.collection" /></label>
+          </template>
           <label>{{ t("filter.license") }}<input v-model="editForm.license" /></label>
           <label>{{ t("model.placeholderCharacter") }}<input v-model="editForm.character" /></label>
           <label>{{ t("filter.creator") }}<input v-model="editForm.creator" /></label>
@@ -482,7 +506,9 @@ dd { margin: 0; font-weight: 600; }
 .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1.2rem; margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--border); }
 .marks label { display: flex; gap: 0.4rem; align-items: center; }
 .marks button { margin-left: auto; }
-.edit { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; margin-top: 0.9rem; }
+.edit > label { min-width: 0; }
+.edit input, .edit select { width: 100%; min-width: 0; }
+.edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; margin-top: 0.9rem; }
 .edit label { display: grid; gap: 0.2rem; font-size: 0.86rem; color: var(--muted); }
 .edit .wide { grid-column: 1 / -1; }
 .under { margin-bottom: 0.9rem; flex-wrap: wrap; }

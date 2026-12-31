@@ -21,6 +21,8 @@ const ADMIN_WRITE_PREFIXES = [
   "/api/organize",
   "/api/identify",
   "/api/scan",
+  "/api/cleanup/chore",
+  "/api/models/move",
   "/api/auth/token",
 ]
 

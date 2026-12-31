@@ -83,7 +83,7 @@ function label(k: (typeof KEYS)[number]) {
 const selecting = ref(false)
 const browsing = computed(() => filters.view !== "all" && !selecting.value && !filters.q && !active.value.length)
 const { nobody, categoryName } = useLibraryNames()
-const { counts } = useOverview()
+const { counts, refresh: refreshCounts } = useOverview()
 const views = computed(() => [["", t("browse.licenses")], ["creators", t("browse.creators")], ["all", t("browse.models")]] as const)
 const FAMILIES = ["comics", "games", "anime", "screen", "tabletop", "myths", "original", "other"]
 /** Where we are: the license, else the creator, else the whole library. */
@@ -151,7 +151,8 @@ watch(models, (list) => { if (peek.value !== null && !list.some((m) => m.id === 
 
 // Selection and bulk edit
 const selected = ref<Set<number>>(new Set())
-const bulk = reactive({ license: "", creator: "", type: "", addTags: "", removeTags: "" })
+const bulk = reactive({ license: "", creator: "", type: "", category: "", collection: "", addTags: "", removeTags: "" })
+const categories = computed(() => [...new Set(["figures", "tabletop", "home", "tools", ...(counts.value?.categories.map((c) => c.value).filter(Boolean) ?? [])])])
 const saving = ref(false)
 const message = ref("")
 
@@ -176,12 +177,22 @@ async function applyBulk() {
   saving.value = true
   message.value = ""
   try {
-    const res = await $fetch<{ updated: number; failed: unknown[] }>("/api/models/bulk", {
-      method: "POST",
-      body: { ids: [...selected.value], patch: { license: bulk.license, creator: bulk.creator, type: bulk.type, addTags: tagList(bulk.addTags), removeTags: tagList(bulk.removeTags) } },
-    })
+    const ids = [...selected.value]
+    const patch = { license: bulk.license, creator: bulk.creator, type: bulk.type, addTags: tagList(bulk.addTags), removeTags: tagList(bulk.removeTags) }
+    type Res = { updated: number; failed: unknown[] }
+    let res: Res = { updated: 0, failed: [] }
+    if (Object.values(patch).some((v) => v.length)) res = await $fetch<Res>("/api/models/bulk", { method: "POST", body: { ids, patch } })
+    // By slices: a proxy gives up on a request that moves a thousand folders.
+    if (bulk.category || bulk.collection.trim()) {
+      res = { updated: 0, failed: [] }
+      for (let i = 0; i < ids.length; i += 50) {
+        const part = await $fetch<Res>("/api/models/move", { method: "POST", body: { ids: ids.slice(i, i + 50), category: bulk.category, collection: bulk.collection } })
+        res = { updated: res.updated + part.updated, failed: [...res.failed, ...part.failed] }
+      }
+      refreshCounts()
+    }
     message.value = t(res.failed.length ? "bulk.partial" : "bulk.done", { n: res.updated, failed: res.failed.length })
-    Object.assign(bulk, { license: "", creator: "", type: "", addTags: "", removeTags: "" })
+    Object.assign(bulk, { license: "", creator: "", type: "", category: "", collection: "", addTags: "", removeTags: "" })
     await Promise.all([loadFacets(), load()])
   } catch (err: any) {
     message.value = t("common.failed", { msg: err.statusMessage ?? err.message })
@@ -257,6 +268,8 @@ async function applyBulk() {
           <input v-model="bulk.license" list="known-licenses" :placeholder="t('model.placeholderLicense')" :aria-label="t('model.placeholderLicense')" />
           <input v-model="bulk.creator" list="known-creators" :placeholder="t('model.placeholderCreator')" :aria-label="t('model.placeholderCreator')" />
           <input v-model="bulk.type" list="known-types" :placeholder="t('model.placeholderType')" :aria-label="t('model.placeholderType')" />
+          <select v-model="bulk.category" :aria-label="t('filter.category')"><option value="">{{ t("bulk.category") }}</option><option v-for="c in categories" :key="c" :value="c">{{ categoryName(c) }}</option></select>
+          <input v-model="bulk.collection" :placeholder="t('filter.collection')" :aria-label="t('filter.collection')" />
           <input v-model="bulk.addTags" :placeholder="t('bulk.addTags')" :aria-label="t('bulk.addTags')" />
           <input v-model="bulk.removeTags" :placeholder="t('bulk.removeTags')" :aria-label="t('bulk.removeTags')" />
           <button class="primary" :disabled="saving || !selected.size || bulkEmpty">{{ saving ? "…" : t("bulk.apply") }}</button>

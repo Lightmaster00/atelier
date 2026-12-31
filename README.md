@@ -107,6 +107,6 @@ The API refuses any unencrypted remote connection: the local network (localhost,
 
 ## Firm principles (reminder)
 
-- The app never deletes a library file; no hashing inside `parts`.
+- The app never deletes a library file (only what was set aside beside the library, folder by folder, when an administrator asks for it); no hashing inside `parts`.
 - Any manual correction is locked and never overwritten by the robot.
 - No slicer code reused; export via one-click download.

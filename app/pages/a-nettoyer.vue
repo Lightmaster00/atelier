@@ -6,6 +6,12 @@ interface Cleanup {
   unknown_creators: number
   licenses: Array<{ license: string; suggestion: string | null; reason: "alias" | "close" | "counter"; models: Row[] }>
   without_license: number
+  supports: Array<{ id: number; name: string; license: string | null; creator: string | null; path: string; files: number; bytes: number; left: number }>
+  archives: Row[]
+  aside: Array<{ name: string; files: number | null; bytes: number | null }>
+  disk: { free: number; total: number } | null
+  busy: Array<{ id: number; kind: string; payload_json: string; status: string }>
+  failed: Array<{ id: number; kind: string; payload_json: string; note: string | null }>
 }
 const SHOWN = 30
 const { t } = useI18n()
@@ -13,7 +19,7 @@ const data = ref<Cleanup | null>(null)
 const error = ref("")
 const message = ref("")
 const busy = ref("")
-const tab = ref<"creators" | "licenses" | "duplicates">("creators")
+const tab = ref<"creators" | "licenses" | "duplicates" | "supports" | "archives" | "aside">("creators")
 const limit = ref(SHOWN)
 const excluded = ref<Set<number>>(new Set()) // unticked creator suggestions
 const targets = reactive<Record<string, string>>({}) // license → replacement typed by the user
@@ -30,7 +36,33 @@ async function load() {
 }
 onMounted(load)
 
-const gb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`)
+// Work given to the robot: the page follows it to its end.
+const { refresh: refreshMenu } = useOverview()
+let follow: ReturnType<typeof setTimeout> | undefined
+watch(() => data.value?.busy.length, (n) => {
+  clearTimeout(follow)
+  const again = async () => { await load(); refreshMenu(); if (data.value?.busy.length) follow = setTimeout(again, 4000) }
+  if (n) follow = setTimeout(again, 4000)
+})
+onBeforeUnmount(() => clearTimeout(follow))
+const asked = (kind: string) => (data.value?.busy ?? []).filter((c) => c.kind === kind).map((c) => JSON.parse(c.payload_json))
+const opening = computed(() => new Set(asked("open").map((p) => p.id)))
+const leaving = computed(() => new Set(asked("supports").flatMap((p) => p.ids)))
+const emptying = computed(() => new Set(asked("empty").map((p) => p.folder)))
+const why = (id: number) => { const c = data.value?.failed.find((f) => f.kind === "open" && JSON.parse(f.payload_json).id === id); return c ? t(`chore.why.${({ password: "password", archive: "archive", "disk full": "full" } as Record<string, string>)[c.note ?? ""] ?? "other"}`) : "" }
+async function chore(body: Record<string, unknown>, question: string) {
+  if (!confirm(question)) return
+  message.value = ""
+  try { await $fetch("/api/cleanup/chore", { method: "POST", body }); await load(); refreshMenu() } catch (err: any) { message.value = t("common.failed", { msg: err.statusMessage ?? err.message }) }
+}
+const spare = computed(() => data.value?.supports.filter((m) => !leaving.value.has(m.id)) ?? [])
+const toOpen = computed(() => data.value?.archives.filter((m) => !opening.value.has(m.id)) ?? [])
+const openSupports = (list: Cleanup["supports"]) => chore({ kind: "supports", ids: list.map((m) => m.id) }, t("cleanup.supportsConfirm", { n: list.reduce((n, m) => n + m.files, 0), size: gb(list.reduce((n, m) => n + m.bytes, 0)) }))
+const openArchives = (list: Row[]) => chore({ kind: "open", ids: list.map((m) => m.id) }, t("cleanup.archivesConfirm", { n: list.length }))
+/** What each folder holds, in words. */
+const folderKind = (name: string) => t(`aside.${name.startsWith("_presup") ? "supports" : name === "_doublons" ? "copies" : "rest"}`)
+
+const gb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} ${t("unit.gb")}` : `${n ? Math.max(1, Math.round(n / 1e6)) : 0} ${t("unit.mb")}`)
 const kept = (models: Row[]) => models.filter((m) => !excluded.value.has(m.id))
 function exclude(id: number) {
   const s = new Set(excluded.value)
@@ -79,6 +111,9 @@ const freed = computed(() => gb(data.value?.duplicates.reduce((n, d) => n + d.si
         <button :aria-pressed="tab === 'creators'" @click="tab = 'creators'">{{ t("cleanup.creators", { n: suggested }) }}</button>
         <button :aria-pressed="tab === 'licenses'" @click="tab = 'licenses'">{{ t("cleanup.licenses", { n: data.licenses.length }) }}</button>
         <button :aria-pressed="tab === 'duplicates'" @click="tab = 'duplicates'">{{ t("cleanup.duplicates", { n: data.duplicates.length }) }}</button>
+        <button :aria-pressed="tab === 'supports'" @click="tab = 'supports'">{{ t("cleanup.supports", { n: data.supports.length }) }}</button>
+        <button :aria-pressed="tab === 'archives'" @click="tab = 'archives'">{{ t("cleanup.archives", { n: data.archives.length }) }}</button>
+        <button :aria-pressed="tab === 'aside'" @click="tab = 'aside'">{{ t("cleanup.aside", { n: data.aside.length }) }}</button>
       </div>
       <p v-if="message" class="panel small" role="status">{{ message }}</p>
 
@@ -124,6 +159,39 @@ const freed = computed(() => gb(data.value?.duplicates.reduce((n, d) => n + d.si
         <p v-if="!data.licenses.length" class="panel muted">{{ t("cleanup.nothing") }}</p>
       </section>
 
+      <section v-else-if="tab === 'supports'">
+        <p class="small muted">{{ t("cleanup.supportsHint") }}</p>
+        <p v-if="spare.length"><button class="primary" @click="openSupports(spare)">{{ t("cleanup.supportsAll", { n: spare.length, size: gb(spare.reduce((n, m) => n + m.bytes, 0)) }) }}</button></p>
+        <div v-for="m in data.supports.slice(0, limit)" :key="m.id" class="panel line">
+          <span class="who"><NuxtLink :to="`/models/${m.id}`">{{ m.name }}</NuxtLink><br /><span class="small muted">{{ t("cleanup.supportsOne", { n: m.files, size: gb(m.bytes), left: m.left }) }}</span></span>
+          <button class="small" :disabled="leaving.has(m.id)" @click="openSupports([m])">{{ leaving.has(m.id) ? t("chore.asked") : t("cleanup.supportsOut") }}</button>
+        </div>
+        <p v-if="!data.supports.length" class="panel muted">{{ t("cleanup.nothing") }}</p>
+      </section>
+
+      <section v-else-if="tab === 'archives'">
+        <p class="small muted">{{ t("cleanup.archivesHint") }}</p>
+        <p v-if="toOpen.length > 1"><button class="primary" @click="openArchives(toOpen)">{{ t("cleanup.archivesAll", { n: toOpen.length }) }}</button></p>
+        <div v-for="m in data.archives.slice(0, limit)" :key="m.id" class="panel line">
+          <span class="who"><NuxtLink :to="`/models/${m.id}`">{{ m.name }}</NuxtLink><br /><span class="small muted">{{ [m.license, gb(m.total_size)].filter(Boolean).join(", ") }}</span> <span v-if="why(m.id) && !opening.has(m.id)" class="badge bad">{{ why(m.id) }}</span></span>
+          <button class="small" :disabled="opening.has(m.id)" @click="openArchives([m])">{{ opening.has(m.id) ? t("chore.asked") : t("cleanup.archivesOpen") }}</button>
+        </div>
+        <p v-if="!data.archives.length" class="panel muted">{{ t("cleanup.nothing") }}</p>
+      </section>
+
+      <section v-else-if="tab === 'aside'">
+        <p class="small muted">{{ t("cleanup.asideHint") }}</p>
+        <div v-if="data.disk" class="panel">
+          <div class="line"><strong>{{ t("cleanup.free", { free: gb(data.disk.free), total: gb(data.disk.total) }) }}</strong><span class="num muted">{{ Math.round(100 - 100 * data.disk.free / data.disk.total) }} %</span></div>
+          <progress class="disk" :value="data.disk.total - data.disk.free" :max="data.disk.total" :class="{ low: data.disk.free / data.disk.total < 0.05 }" />
+        </div>
+        <div v-for="f in data.aside" :key="f.name" class="panel line">
+          <span class="who"><strong>{{ folderKind(f.name) }}</strong><br /><span class="small muted">{{ f.name }}, {{ f.files === null ? t("cleanup.weighing") : t("cleanup.asideSize", { n: f.files.toLocaleString(), size: gb(f.bytes ?? 0) }) }}</span></span>
+          <button class="small danger" :disabled="emptying.has(f.name) || f.files === null" @click="chore({ kind: 'empty', folder: f.name, confirm: f.name }, t('cleanup.emptyConfirm', { name: f.name, n: (f.files ?? 0).toLocaleString(), size: gb(f.bytes ?? 0) }))">{{ emptying.has(f.name) ? t("cleanup.emptying") : t("cleanup.empty") }}</button>
+        </div>
+        <p v-if="!data.aside.length" class="panel muted">{{ t("cleanup.asideNothing") }}</p>
+      </section>
+
       <section v-else>
         <p class="small muted">{{ t("cleanup.duplicatesHint", { size: freed }) }}</p>
         <div v-for="d in data.duplicates.slice(0, limit)" :key="d.key" class="panel">
@@ -149,4 +217,14 @@ const freed = computed(() => gb(data.value?.duplicates.reduce((n, d) => n + d.si
 .line { display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .pick { display: flex; gap: 0.5rem; padding: 0.25rem 0; }
 summary { cursor: pointer; margin-top: 0.4rem; }
+.panel.line { margin-bottom: 0.6rem; }
+.who { min-width: 0; flex: 1 1 14rem; overflow-wrap: anywhere; }
+.danger { color: var(--bad); }
+.disk { width: 100%; height: 8px; margin-top: 0.7rem; border: 0; border-radius: 99px; overflow: hidden; background: var(--panel-2); accent-color: var(--accent); }
+.disk::-webkit-progress-bar { background: var(--panel-2); }
+.disk::-webkit-progress-value { background: var(--accent); }
+.disk::-moz-progress-bar { background: var(--accent); }
+.disk.low { accent-color: var(--bad); }
+.disk.low::-webkit-progress-value { background: var(--bad); }
+.disk.low::-moz-progress-bar { background: var(--bad); }
 </style>
