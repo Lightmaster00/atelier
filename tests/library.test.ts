@@ -19,7 +19,7 @@ const { fieldsFromPath, parseLayout, targetSegments } = await import("../robot/l
 const { parseSheet } = await import("../robot/sheet")
 const { extractFromFolderName } = await import("../robot/licenses")
 const { getDb } = await import("../shared/db")
-const { buildFilter, groups } = await import("../shared/library")
+const { buildFilter, groups, countStates, lacks } = await import("../shared/library")
 const { findDuplicates, findLicenseIssues, suggestCreators } = await import("../shared/cleanup")
 
 const STL = "solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 20 5\nendloop\nendfacet\nendsolid a\n"
@@ -196,4 +196,26 @@ test("library page: folders, families and pictures", () => {
   const total = db.prepare("SELECT COUNT(*) AS n FROM models WHERE missing_since IS NULL AND held = 0 AND nsfw = 0").get() as { n: number }
   assert.equal(licenses.reduce((n, g) => n + g.count, 0), total.n)
   assert.deepEqual(search({ license: "Pokémon", universe: "comics" }), [])
+})
+
+test("complete, without a photo, to finish: every model is in one state only", () => {
+  const db = getDb()
+  const put = db.prepare("INSERT INTO models (path, name, category, license, creator, mesh_count, completeness, manual_status, cover) VALUES (?, ?, 'states', ?, ?, ?, ?, ?, ?)")
+  const rows: Array<[string, string | null, string | null, number, string, string | null, string | null, string, string[]]> = [
+    ["whole", "Marvel", "Wicked", 3, "non vérifié", null, "abc", "complete", []],
+    ["no picture", "Marvel", "Wicked", 3, "non vérifié", null, null, "nophoto", ["photo"]],
+    ["nobody", "Marvel", "Inconnu", 3, "non vérifié", null, "abc", "todo", ["creator"]],
+    ["nowhere", null, "Wicked", 3, "non vérifié", null, "abc", "todo", ["license"]],
+    ["gap", "Marvel", "Wicked", 3, "probablement incomplet", null, "abc", "todo", ["parts"]],
+    ["gap but printed", "Marvel", "Wicked", 3, "probablement incomplet", "imprime_avec_succes", "abc", "complete", []],
+    ["closed", "Marvel", "Wicked", 0, "archive", null, null, "todo", ["archive", "photo"]],
+  ]
+  for (const [name, license, creator, meshes, completeness, manual, cover] of rows) put.run(`/states/${name}`, name, license, creator, meshes, completeness, manual, cover)
+  assert.deepEqual(countStates(db, { category: "states", state: "todo" }), { complete: 2, nophoto: 1, todo: 4 })
+  for (const [name, , , , , , , state, missing] of rows) {
+    assert.ok(search({ category: "states", state }).includes(name), `${name}: ${state}`)
+    assert.deepEqual(lacks(db.prepare("SELECT * FROM models WHERE path = ?").get(`/states/${name}`) as any), missing)
+  }
+  assert.equal(search({ category: "states", state: "toString" }).length, 7)
+  db.prepare("DELETE FROM models WHERE category = 'states'").run()
 })

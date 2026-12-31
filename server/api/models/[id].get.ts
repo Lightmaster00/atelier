@@ -1,5 +1,5 @@
 import { getDb } from "~~/shared/db"
-import { getTags } from "~~/shared/library"
+import { getTags, lacks } from "~~/shared/library"
 import { modelUp, summarize } from "~~/shared/summary"
 
 /** Model page: metadata, variants, files (with dimensions), history. */
@@ -43,5 +43,5 @@ export default defineEventHandler((event) => {
     )
     .all(id)
 
-  return { model, up: modelUp(db, id), tags: getTags(db, id), variants, files: filesWithDims, prints, summary: summarize(db, id) }
+  return { model, up: modelUp(db, id), tags: getTags(db, id), lacks: lacks(model), variants, files: filesWithDims, prints, summary: summarize(db, id) }
 })

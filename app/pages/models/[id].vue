@@ -16,7 +16,7 @@ const { t, tCompleteness, tType, tFit, tResult } = useI18n()
 const route = useRoute()
 const id = Number(route.params.id)
 
-const data = ref<{ model: Record<string, any>; up: Up; tags: string[]; variants: Variant[]; files: FileRow[]; prints: PrintRow[]; summary: Summary } | null>(null)
+const data = ref<{ model: Record<string, any>; up: Up; tags: string[]; lacks: string[]; variants: Variant[]; files: FileRow[]; prints: PrintRow[]; summary: Summary } | null>(null)
 const printers = ref<Printer[]>([])
 const stock = ref<Array<Record<string, any>>>([])
 
@@ -199,6 +199,20 @@ async function saveEdit() {
   await load()
 }
 
+// A photo is what most models lack to be complete.
+const adding = ref(false)
+async function addPhoto(e: Event) {
+  const input = e.target as HTMLInputElement, file = input.files?.[0]
+  if (!file) return
+  adding.value = true
+  editError.value = ""
+  const fd = new FormData()
+  fd.append("photo", file, file.name)
+  try { await $fetch(`/api/models/${id}/photo`, { method: "POST", body: fd }); await load() } catch (err: any) { editError.value = t("common.failed", { msg: err.statusMessage ?? err.message }) }
+  adding.value = false
+  input.value = ""
+}
+
 async function setStatus(status: string | null) {
   await $fetch(`/api/models/${id}/status`, { method: "POST", body: { manual_status: status } })
   await load()
@@ -339,6 +353,10 @@ async function recordPrint() {
         <p v-if="data.model.description" class="about">{{ data.model.description }}</p>
         <p v-if="data.model.source_url"><a :href="data.model.source_url" target="_blank" rel="noopener noreferrer">{{ t("model.source") }}</a></p>
 
+        <div v-if="!data.model.held" class="lacks">
+          <p v-if="data.lacks.length">{{ t("state.lacks", { what: data.lacks.map((l) => t(`lack.${l}`)).join(", ") }) }}</p>
+          <label class="photo-add"><input type="file" accept="image/jpeg,image/png,image/webp" class="sr" :disabled="adding" @change="addPhoto" />{{ adding ? "…" : t("state.addPhoto") }}</label>
+        </div>
         <div class="marks">
           <label><input type="checkbox" :checked="data.model.manual_status === 'verifie_complet'" @change="setStatus(data.model.manual_status === 'verifie_complet' ? null : 'verifie_complet')" />{{ t("status.verifiedComplete") }}</label>
           <label><input type="checkbox" :checked="data.model.manual_status === 'imprime_avec_succes'" @change="setStatus(data.model.manual_status === 'imprime_avec_succes' ? null : 'imprime_avec_succes')" />{{ t("status.printedSuccess") }}</label>
@@ -528,6 +546,10 @@ dd { margin: 0; font-weight: 600; }
 .tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .tags:empty { display: none; }
 .about { white-space: pre-line; max-width: 65ch; }
+.lacks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 1rem; }
+.lacks p { margin: 0; font-weight: 600; }
+.photo-add { position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.1rem; border-radius: 99px; background: var(--panel); font-weight: 600; cursor: pointer; }
+.photo-add:focus-within { outline: 2px solid #fff; outline-offset: 2px; }
 .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1.2rem; margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--border); }
 .marks label { display: flex; gap: 0.4rem; align-items: center; }
 .marks button { margin-left: auto; }

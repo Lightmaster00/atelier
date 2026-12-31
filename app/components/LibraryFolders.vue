@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Entrance of the library: one wall of licenses, or of creators, the fullest first. */
 interface Group { value: string; label: string | null; count: number; universe: string; cover: string | null; drawing: string | null }
-const props = defineProps<{ by: "license" | "creator"; category: string; universe: string; nsfw: boolean; alpha: boolean }>()
+const props = defineProps<{ by: "license" | "creator"; category: string; universe: string; state: string; nsfw: boolean; alpha: boolean }>()
 const { t } = useI18n()
 const { nobody } = useLibraryNames()
 const NONE = "__none__"
@@ -17,7 +17,7 @@ async function load() {
   loading.value = true
   error.value = ""
   try {
-    const query = { by: props.by, nsfw: props.nsfw ? "show" : "hide", ...(props.category ? { category: props.category } : {}), ...(props.universe ? { universe: props.universe } : {}) }
+    const query = { by: props.by, nsfw: props.nsfw ? "show" : "hide", ...(props.category ? { category: props.category } : {}), ...(props.universe ? { universe: props.universe } : {}), ...(props.state ? { state: props.state } : {}) }
     const res = await $fetch<{ groups: Group[] }>("/api/browse", { query })
     if (mine === request) { all.value = res.groups; shown.value = PAGE }
   } catch (err: any) {
@@ -26,14 +26,14 @@ async function load() {
     if (mine === request) loading.value = false
   }
 }
-watch(() => [props.by, props.category, props.universe, props.nsfw], load, { immediate: true })
+watch(() => [props.by, props.category, props.universe, props.state, props.nsfw], load, { immediate: true })
 
 const tiles = computed(() => {
   const key = props.by
   const list = all.value.map((g) => {
     const empty = key === "creator" ? nobody(g.value) : !g.value
     const name = empty ? t(key === "creator" ? "browse.unknownCreator" : "browse.noLicense") : g.value === "Original" && key === "license" ? t("universe.original") : g.value
-    return { ...g, name, empty, to: { query: { ...(props.category ? { category: props.category } : {}), ...(props.nsfw ? { nsfw: "show" } : {}), [key]: empty ? NONE : g.value } } }
+    return { ...g, name, empty, to: { query: { ...(props.category ? { category: props.category } : {}), ...(props.nsfw ? { nsfw: "show" } : {}), ...(props.state ? { state: props.state } : {}), [key]: empty ? NONE : g.value } } }
   })
   // What nobody could name comes last.
   return list.sort((a, b) => Number(a.empty) - Number(b.empty) || (props.alpha ? a.name.localeCompare(b.name, undefined, { numeric: true }) : 0))
