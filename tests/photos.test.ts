@@ -1,6 +1,6 @@
 import { after, test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
@@ -10,7 +10,7 @@ process.env.ATELIER_APPDATA = path.join(base, "appdata")
 process.env.ATELIER_LAYOUT = "category/license/creator/collection/model"
 after(() => rmSync(base, { recursive: true, force: true }))
 const { STUDIOS, studioOf, depicts, ensurePhotoJobs } = await import("../shared/photos")
-const { nextPhoto } = await import("../robot/photos")
+const { lookAgain, nextPhoto } = await import("../robot/photos")
 const { scanLibrary } = await import("../robot/inventory")
 const { getDb } = await import("../shared/db")
 
@@ -54,4 +54,18 @@ test("models that only lack a photo, studios with their own pages first, one try
   db.prepare("INSERT INTO photo_jobs (model_id, status) SELECT id, 'refused' FROM models WHERE name = 'Skull Candle'").run()
   db.prepare("INSERT INTO photo_jobs (model_id, status) SELECT id, 'none' FROM models WHERE name = 'Grick'").run()
   assert.equal(nextPhoto(db, true, none), null)
+})
+
+test("the small pictures 0.13.0 took instead of the studio's own are looked for again, once", async () => {
+  const db = getDb(), at = (n: string) => path.join(base, "parts/home/Original/Stlflix/Uncategorized", n)
+  for (const [n, site] of [["Small", "cults3d.com"], ["Good", "stlflix.com"]] as const) {
+    mkdirSync(at(n), { recursive: true }); writeFileSync(path.join(at(n), "part.stl"), "solid a\nendsolid a\n"); writeFileSync(path.join(at(n), "cover_web.jpg"), "x")
+  }
+  await scanLibrary()
+  for (const [n, site] of [["Small", "cults3d.com"], ["Good", "stlflix.com"]]) db.prepare("INSERT INTO photo_jobs (model_id, status, site, file) SELECT id, 'found', ?, 'cover_web.jpg' FROM models WHERE name = ?").run(site, n)
+  lookAgain(db)
+  assert.equal(existsSync(path.join(at("Small"), "cover_web.jpg")), false)
+  assert.equal(existsSync(path.join(at("Good"), "cover_web.jpg")), true)
+  assert.equal(nextPhoto(db, true, new Set())!.name, "Small")
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM photo_jobs WHERE status = 'refused'").get() as { n: number }).n, 1, "a refusal stays")
 })
