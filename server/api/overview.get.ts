@@ -1,4 +1,5 @@
 import { getDb } from "~~/shared/db"
+import { activity } from "~~/shared/chores"
 import { listQueue } from "~~/shared/print-queue"
 
 /** What the navigation counts and what the library page opens on. `?counts=1`: the numbers only. */
@@ -15,7 +16,7 @@ export default defineEventHandler((event) => {
     drops: count("SELECT COUNT(*) AS n FROM drops WHERE status IN ('duplicate', 'failed')"),
     categories: db.prepare(`SELECT COALESCE(category, '') AS value, COUNT(*) AS count FROM models WHERE ${shown} GROUP BY 1 ORDER BY 2 DESC`).all(),
   }
-  if (getQuery(event).counts) return { counts }
+  if (getQuery(event).counts) return { counts, activity: activity(db) }
 
   const nsfw = getQuery(event).nsfw === "show" ? "" : "AND m.nsfw = 0"
   const picture = db.prepare(`SELECT cover, render FROM models WHERE id = ?`)

@@ -4,7 +4,7 @@ const route = useRoute()
 const user = ref<{ username: string; role: string } | null>(null)
 const { t, locale, setLocale, initLocale } = useI18n()
 const { theme, cycleTheme, initTheme } = useTheme()
-const { counts, refresh } = useOverview()
+const { counts, activity, refresh } = useOverview()
 const { categoryName } = useLibraryNames()
 const drawer = ref(false) // small screens
 const palette = ref(false)
@@ -50,6 +50,10 @@ function keys(e: KeyboardEvent) {
 }
 onMounted(() => { initLocale(); initTheme(); open(); addEventListener("keydown", keys); addEventListener("dragover", dragOver); addEventListener("drop", dropped) })
 onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListener("dragover", dragOver); removeEventListener("drop", dropped) })
+// What the robot does shows while it lasts, on a page someone looks at.
+let beat: ReturnType<typeof setInterval> | undefined
+onMounted(() => { beat = setInterval(() => { if (user.value && document.visibilityState === "visible") refresh() }, 15_000) })
+onBeforeUnmount(() => clearInterval(beat))
 watch(() => route.path, (to, from) => { if (from === "/login") open(); else if (user.value) refresh() })
 watch(() => route.fullPath, () => { drawer.value = false })
 
@@ -109,6 +113,10 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
         </div>
       </nav>
       <div class="foot">
+        <p v-if="activity" class="busy" role="status">
+          <span>{{ t(`activity.${activity.what}`) }}</span>
+          <template v-if="activity.total"><span class="num">{{ Math.min(99, Math.floor(100 * (activity.done ?? 0) / activity.total)) }} %</span><progress :value="activity.done ?? 0" :max="activity.total" /></template>
+        </p>
         <NuxtLink to="/reglages" :class="{ on: route.path === '/reglages' }"><AppIcon name="settings" /> <span>{{ t("nav.settings") }}</span></NuxtLink>
         <div class="tools">
           <button :title="t(`theme.${theme}`)" :aria-label="t(`theme.${theme}`)" @click="cycleTheme">
@@ -155,6 +163,11 @@ const category = computed(() => (route.path === "/" && typeof route.query.catego
 .tabs + :deep(main) > h1, .tabs + :deep(main) > .head > h1, .tabs + :deep(main) > header > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tabs + :deep(main) { padding-top: 1.3rem; }
 .foot { margin-top: auto; padding-top: 0.8rem; }
+.busy { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 0.6rem; margin: 0 0 0.6rem; padding: 0 0.7rem; font-size: 0.84rem; color: var(--rail-muted); }
+.busy progress { grid-column: 1 / -1; width: 100%; height: 4px; border: 0; border-radius: 99px; overflow: hidden; background: var(--rail-field); accent-color: var(--accent); }
+.busy progress::-webkit-progress-bar { background: var(--rail-field); }
+.busy progress::-webkit-progress-value { background: var(--accent); }
+.busy progress::-moz-progress-bar { background: var(--accent); }
 .tools { display: flex; align-items: center; margin-top: 0.3rem; }
 .tools button, .phone button { background: none; border: 0; color: var(--rail-muted); padding: 0.4rem 0.6rem; font-size: 0.9rem; }
 .tools button:hover { color: var(--rail-text); }

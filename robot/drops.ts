@@ -30,7 +30,7 @@ interface Drop { id: number; name: string; source_path: string | null; options_j
 
 export const ARCHIVE = /\.(zip|rar|7z|tar|tgz|tar\.gz)$/i
 /** Second and following volumes: read together with the first one. */
-const VOLUME = /\.(part0*([2-9]|1\d|[2-9]\d)\.rar|r\d\d|z\d\d|7z\.0*([2-9]|\d\d+))$/i
+export const VOLUME = /\.(part0*([2-9]|1\d|[2-9]\d)\.rar|r\d\d|z\d\d|7z\.0*([2-9]|\d\d+))$/i
 const JUNK = new Set(["__MACOSX", ".DS_Store", "Thumbs.db", "desktop.ini"])
 const DONE_FOLDER = "_integrated"
 
@@ -79,6 +79,12 @@ async function open(dir: string, level = 0): Promise<void> {
     for (const other of readdirSync(dir)) if (VOLUME.test(other) && other.startsWith(stem)) rmSync(path.join(dir, other))
     await open(target, level + 1)
   }
+}
+
+/** One archive into a new folder, archives inside included. The archive is left where it is. */
+export async function unpackArchive(archive: string, into: string) {
+  await extract(archive, into)
+  await open(into, 1)
 }
 
 const meshesOf = (dir: string) => listFiles(dir).filter((f) => MESH_EXTS.has(f.ext) && f.size > 0)

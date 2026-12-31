@@ -1,3 +1,4 @@
+import { spareSupports } from "./supports"
 import type Database from "better-sqlite3"
 import { UNKNOWN_CREATOR } from "./library"
 
@@ -111,4 +112,18 @@ export function findLicenseIssues(db: Database.Database, everything = false): Li
   return issues
     .map((i) => ({ ...i, models: models.all(i.license) as CleanupModel[] }))
     .sort((a, b) => b.models.length - a.models.length || a.license.localeCompare(b.license))
+}
+
+export interface Spare { id: number; name: string; license: string | null; creator: string | null; path: string; files: number; bytes: number; left: number }
+/** Models that hold the same parts twice: bare, and with supports. */
+export function findSupports(db: Database.Database): Spare[] {
+  const models = db.prepare(`SELECT id, name, license, creator, path, mesh_count FROM models WHERE missing_since IS NULL AND id IN
+    (SELECT model_id FROM model_files WHERE is_image = 0 AND (rel_path LIKE '%sup%' OR rel_path LIKE '%ps%'))`).all() as Array<Omit<Spare, "files" | "bytes" | "left"> & { mesh_count: number }>
+  const files = db.prepare("SELECT rel_path, size FROM model_files WHERE model_id = ? AND is_image = 0")
+  const out: Spare[] = []
+  for (const { mesh_count, ...m } of models) {
+    const all = files.all(m.id) as Array<{ rel_path: string; size: number }>, spare = spareSupports(all)
+    if (spare.length) out.push({ ...m, files: spare.length, bytes: spare.reduce((n, f) => n + f.size, 0), left: all.length - spare.length })
+  }
+  return out.sort((a, b) => b.bytes - a.bytes)
 }

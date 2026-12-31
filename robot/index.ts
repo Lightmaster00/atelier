@@ -4,6 +4,7 @@ import { scanLibrary } from "./inventory"
 import { computeGeometry, prunePreviews } from "./previews"
 import { identifyLoop } from "./identify"
 import { correctionsLoop } from "./corrections"
+import { choresLoop } from "./chores"
 import { dropsLoop, resumeDrops, watchArrivals } from "./drops"
 import { finishOrganize, organizeLoop } from "./organize"
 import { makeCovers, pruneThumbs } from "./thumbs"
@@ -78,6 +79,7 @@ async function main() {
   void dropsLoop()
   void organizeLoop()
   void correctionsLoop()
+  void choresLoop()
 
   // Then a full pass every day.
   const pass = () => {

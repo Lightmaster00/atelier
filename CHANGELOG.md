@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.10.0 — December 31, 2026
+
+- A model can be renamed and moved to another category or collection, alone or many at once. Its folder follows.
+- Clean up, "With supports": models that hold the same parts bare and with supports. One button takes the second ones out; a part without a bare version always stays.
+- Clean up, "Archives": models that are only a .zip, .rar or .7z are opened in place.
+- Clean up, "Set aside": what was taken out of the library, its size, the room left on the disk, and a button to delete it for good.
+- The menu shows what the robot is doing and how far it is.
+- A batch of corrections stopped by a restart goes on where it was.
+- A model moved to another category stays there, even when its old sheet names the former one.
+
 ## 0.9.11 — December 31, 2026
 
 - "Probably incomplete" only shows when a part is really missing from a numbered series. "easter_egg" or a figure with one separate arm no longer count.

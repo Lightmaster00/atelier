@@ -6,7 +6,8 @@ import { dropName, saysNothing } from "../shared/guess"
 import { creatorInside, folderName, normalize } from "../shared/identify"
 import { knownCreator, refreshCover, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
 import { cleanName, licenseIn } from "../shared/names"
-import { MESH_EXTS } from "./completeness"
+import { detectCompleteness, MESH_EXTS } from "./completeness"
+import { quiet, say } from "../shared/chores"
 import { config } from "./config"
 import { content } from "./content"
 import { applyIdentity, destination, knownCreators, stillStands, moveFolder, pruneEmpty, undoMove } from "./identify"
@@ -109,6 +110,17 @@ function indexHeld(db: Database.Database, m: Row) {
   }
   db.prepare("UPDATE models SET mesh_count = (SELECT COUNT(*) FROM model_files WHERE model_id = @id AND is_image = 0), total_size = @size, render = NULL WHERE id = @id").run({ id: m.id, size: files.reduce((n, f) => n + f.size, 0) })
   refreshCover(db, m.id)
+}
+
+/** Reads one model again after its files changed, waiting ones included. */
+export function reindex(db: Database.Database, id: number) {
+  const m = db.prepare(`SELECT ${COLUMNS} FROM models WHERE id = ?`).get(id) as Row | undefined
+  if (!m || !existsSync(m.path)) return
+  if (!m.held) { scanOne(m.path); return }
+  db.prepare("DELETE FROM model_files WHERE model_id = ?").run(id)
+  indexHeld(db, m)
+  const files = listFiles(m.path)
+  db.prepare("UPDATE models SET completeness = ? WHERE id = ?").run(detectCompleteness({ files }), id)
 }
 
 /**
@@ -611,7 +623,7 @@ async function assemble(figures: Figure[], stage: string): Promise<{ placed: str
 }
 
 /** Files nobody wants among the models, supported versions for one: beside the library, where they can be looked at. */
-async function takeOut(db: Database.Database, files: string[], to: string): Promise<{ moved: number; bytes: number; absent: string[]; refused: string[] }> {
+export async function takeOut(db: Database.Database, files: string[], to: string): Promise<{ moved: number; bytes: number; absent: string[]; refused: string[] }> {
   if (!/^_[\w -]+$/.test(to) || to === "_review") throw new Error("not a folder for it")
   const print = path.dirname(rootDir()), aside = path.join(print, to), r = { moved: 0, bytes: 0, absent: [] as string[], refused: [] as string[] }
   const roots = [rootDir(), ...(config.identifyPath ? [path.resolve(config.identifyPath)] : [])], wanted = new Map<string, string>()
@@ -641,6 +653,7 @@ async function takeOut(db: Database.Database, files: string[], to: string): Prom
         } catch (err) { r.refused.push(`${wanted.get(file)}: ${(err as Error).message}`) }
       }
       if (inLibrary(m.path)) stale.add(m.path)
+      else reindex(db, m.id)
     }
     for (const f of own) wanted.delete(f)
   }
@@ -650,7 +663,7 @@ async function takeOut(db: Database.Database, files: string[], to: string): Prom
 
 /** Models whose files moved: read once, after the last of the operations that take from the same pack. */
 const stale = new Set<string>()
-async function refresh() {
+export async function refresh() {
   for (const dir of stale) {
     stale.delete(dir)
     try { if (existsSync(dir)) scanOne(dir) } catch (err) { console.error(`[robot] ${dir}:`, (err as Error).message) }
@@ -658,6 +671,8 @@ async function refresh() {
   }
 }
 
+/** Reports already read as finished. */
+const closed = new Set<string>()
 let running: Promise<number> | null = null
 export const correcting = () => running !== null
 export function applyCorrections(): Promise<number> {
@@ -674,12 +689,24 @@ async function run(): Promise<number> {
   for (const full of dirs.flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".json") && !f.endsWith(".result.json")).sort().map((f) => path.join(d, f)))) {
     const file = path.basename(full), report = full.replace(/\.json$/, ".result.json")
     // Still being copied.
-    if (existsSync(report) || Date.now() - statSync(full).mtimeMs < 3000) continue
-    const results: unknown[] = []
-    const save = (finished: boolean) => { writeFileSync(`${report}.tmp`, JSON.stringify({ finished, results }, null, 1)); renameSync(`${report}.tmp`, report) }
+    if (Date.now() - statSync(full).mtimeMs < 3000) continue
+    let past: { finished: boolean; results: unknown[] } | null = null
+    if (existsSync(report)) {
+      if (closed.has(report)) continue
+      try { past = JSON.parse(readFileSync(report, "utf8")) } catch { /* written again */ }
+      // Only reports made since files can be resumed say how to go on.
+      if (past && (past.finished || !("resumable" in past))) { closed.add(report); continue }
+    }
+    // Stopped by a restart: goes on after the last operation that was written down.
+    const results: unknown[] = past?.results ?? []
+    const save = (finished: boolean) => { writeFileSync(`${report}.tmp`, JSON.stringify({ finished, resumable: true, results }, null, 1)); renameSync(`${report}.tmp`, report) }
     let items: Correction[]
     try { items = JSON.parse(readFileSync(full, "utf8")).items } catch (err) { results.push({ error: (err as Error).message }); save(true); continue }
-    for (const c of Array.isArray(items) ? items : []) {
+    if (!Array.isArray(items)) items = []
+    let saved = Date.now()
+    save(false)
+    for (const c of items.slice(results.length)) {
+      say(db, { what: "corrections", done: results.length, total: items.length }, true)
       const r: Record<string, unknown> = { op: c.op, path: c.path }
       try {
         if (c.op !== "adopt" && c.op !== "aside") await refresh()
@@ -711,11 +738,12 @@ async function run(): Promise<number> {
         total++
       } catch (err) { r.error = (err as Error).message }
       results.push(r)
-      if (results.length % 50 === 0) save(false)
+      if (Date.now() - saved > 5000) { save(false); saved = Date.now() }
       await sleep()
     }
     await refresh()
     save(true)
+    quiet(db)
     console.log(`[robot] corrections ${file}: ${results.length} item(s), ${results.filter((r) => (r as { error?: string }).error).length} refused`)
   }
   return total

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import type { Dirent } from "node:fs"
 import path from "node:path"
 import { createHash } from "node:crypto"
+import { quiet, say } from "../shared/chores"
 import { getDb } from "../shared/db"
 import { PARSEABLE_MESH_EXTS } from "../shared/geometry"
 import { indexModel, knownCreator, refreshCover, setTags, thumbKey, UNKNOWN_CREATOR } from "../shared/library"
@@ -78,7 +79,7 @@ let running: Promise<ScanStats> | null = null
 
 /** One scan at a time per process: a second call joins the running one. */
 export function scanLibrary(): Promise<ScanStats> {
-  running ??= scan().finally(() => { running = null; getDb().prepare("DELETE FROM scan_state WHERE key = 'scanning'").run() })
+  running ??= scan().finally(() => { running = null; getDb().prepare("DELETE FROM scan_state WHERE key = 'scanning'").run(); quiet(getDb()) })
   return running
 }
 
@@ -123,7 +124,8 @@ function indexer(db: Database.Database, layout: LayoutField[], spellings: Map<st
     }
 
     const folderLicense = folder.license === UNKNOWN_LICENSE ? "" : folder.license
-    const category = sheet?.category ?? folder.category
+    // Where it stands wins: a sheet written before the model was moved still names the old shelf.
+    const category = folder.category || sheet?.category || ""
     // A sheet that does not know the creator says nothing against the folder.
     const creator = knownCreator(sheet?.creator) ?? knownCreator(folder.creator)
     // Merged with the source of truth: a locked correction always wins.
@@ -242,6 +244,7 @@ async function scan(): Promise<ScanStats> {
   const beat = db.prepare("INSERT INTO scan_state (key, value) VALUES ('scanning', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
   beat.run(String(Date.now()))
 
+  const before = (db.prepare("SELECT COUNT(*) AS n FROM models WHERE missing_since IS NULL").get() as { n: number }).n
   let held = 0 // 1 while reading the folder of models to identify
 
   async function walk(dir: string, segments: string[]) {
@@ -271,6 +274,7 @@ async function scan(): Promise<ScanStats> {
       }
       if (seen.size % 20 === 0) {
         beat.run(String(Date.now()))
+        say(db, { what: "scan", done: seen.size, total: Math.max(before, seen.size) })
         await breathe()
       }
       return

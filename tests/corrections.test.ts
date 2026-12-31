@@ -363,3 +363,78 @@ test("a vase among the figures goes to the house", async () => {
   assert.equal(r.error, undefined)
   assert.ok(existsSync(path.join(base, "parts/home/Original/Somebody/Uncategorized/Shell Vase/vase.stl")))
 })
+
+const { nextChore } = await import("../robot/chores")
+const { askFor, measured, activity } = await import("../shared/chores")
+const { saysSupported, spareSupports } = await import("../shared/supports")
+const AdmZip = (await import("adm-zip")).default
+const one = (rel: string) => getDb().prepare("SELECT * FROM models WHERE path = ?").get(path.join(base, rel)) as any
+const last = () => getDb().prepare("SELECT * FROM chores WHERE kind != 'measure' ORDER BY id DESC LIMIT 1").get() as any
+async function chore(kind: any, payload: object) { askFor(getDb(), kind, payload); while (await nextChore()); return last() }
+
+test("what says supported, and what only sounds like it", () => {
+  for (const f of ["Presupport/STL/head.stl", "STL PS/head.stl", "nom_head_supported.stl", "Supports/arm.stl", "Lychee pre-supported/a.lys"]) assert.equal(saysSupported(f), true, f)
+  for (const f of ["Unsupported/head.stl", "Presupported/no supports/head.stl", "Not Supported/a.stl"]) assert.equal(saysSupported(f), false, f)
+  for (const f of ["wheel_support.stl", "Arlecchino/head.stl", "phone_support_v2.stl", "caps/top.stl"]) assert.equal(saysSupported(f), null, f)
+  const files = ["STL/head.stl", "STL/arm.stl", "Presupport/head_supported.stl", "Presupport/arm_supported.stl", "Presupport/plinth_supported.stl", "Presupport/all.lys"].map((rel_path) => ({ rel_path, size: 1 }))
+  assert.deepEqual(spareSupports(files).map((f) => f.rel_path), ["Presupport/head_supported.stl", "Presupport/arm_supported.stl", "Presupport/all.lys"])
+  assert.deepEqual(spareSupports(files.slice(2)), []) // all it has
+})
+
+test("asked from the page: supports leave, archives open, what is set aside can be emptied", async () => {
+  const at = "figures/Chores/Somebody/Uncategorized"
+  put(`${at}/Mage/STL/head.stl`, body(1000))
+  put(`${at}/Mage/Presupport/head_supported.stl`, body(1010))
+  const zip = new AdmZip()
+  zip.addFile("parts/leg.stl", Buffer.from(body(1020)))
+  mkdirSync(path.join(root, at, "Packed"), { recursive: true })
+  writeFileSync(path.join(root, at, "Packed", "packed.zip"), zip.toBuffer())
+  put(`${at}/Broken/broken.zip`, "not a zip")
+  await scanLibrary()
+  const mage = one(`parts/${at}/Mage`), packed = one(`parts/${at}/Packed`), broken = one(`parts/${at}/Broken`)
+  assert.equal(packed.completeness, "archive")
+
+  assert.equal((await chore("supports", { ids: [mage.id] })).note, "1")
+  assert.ok(existsSync(path.join(base, "_presupported/parts", at, "Mage/Presupport/head_supported.stl")))
+  assert.ok(existsSync(path.join(root, at, "Mage/STL/head.stl")))
+
+  assert.equal((await chore("open", { id: packed.id })).status, "done")
+  assert.ok(existsSync(path.join(root, at, "Packed/packed/parts/leg.stl")))
+  assert.ok(existsSync(path.join(base, "_restes/parts", at, "Packed/packed.zip")))
+  assert.equal(one(`parts/${at}/Packed`).mesh_count, 1)
+  assert.equal((await chore("open", { id: broken.id })).status, "failed")
+  assert.ok(existsSync(path.join(root, at, "Broken/broken.zip")))
+
+  assert.equal(measured(getDb())!.folders["_presupported"]!.files >= 1, true)
+  assert.equal((await chore("empty", { folder: "parts" })).status, "failed")
+  assert.equal((await chore("empty", { folder: "../parts" })).status, "failed")
+  assert.ok(existsSync(path.join(root, at, "Mage/STL/head.stl")))
+  assert.equal((await chore("empty", { folder: "_presupported" })).status, "done")
+  assert.ok(!existsSync(path.join(base, "_presupported/parts")))
+  assert.equal(activity(getDb()), null)
+})
+
+test("a batch stopped half-way goes on where it was", async () => {
+  const at = "figures/Resume/Somebody/Uncategorized"
+  put(`${at}/One/a.stl`, body(1100)); put(`${at}/Two/a.stl`, body(1110))
+  await scanLibrary()
+  const file = path.join(base, ".corrections/half.json")
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify({ items: ["One", "Two"].map((n) => ({ op: "set", path: `${at}/${n}`, name: `${n} more` })) }))
+  utimesSync(file, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000))
+  writeFileSync(file.replace(".json", ".result.json"), JSON.stringify({ finished: false, resumable: true, results: [{ op: "set", path: `${at}/One` }] }))
+  await applyCorrections()
+  assert.ok(existsSync(path.join(root, at, "One")) && existsSync(path.join(root, at, "Two more")))
+  const report = JSON.parse(readFileSync(file.replace(".json", ".result.json"), "utf8"))
+  assert.deepEqual([report.finished, report.results.length], [true, 2])
+})
+
+test("a model moved to another shelf stays there, whatever its old sheet says", async () => {
+  put("figures/Original/Somebody/Uncategorized/Old Lamp/lamp.stl", body(1200))
+  put("figures/Original/Somebody/Uncategorized/Old Lamp/model.json", JSON.stringify({ schema: 1, nom: "Old Lamp", categorie: "figures" }))
+  await scanLibrary()
+  await correct([{ op: "set", path: "figures/Original/Somebody/Uncategorized/Old Lamp", category: "home" }])
+  assert.equal(one("parts/home/Original/Somebody/Uncategorized/Old Lamp").category, "home")
+  await scanLibrary()
+  assert.equal(one("parts/home/Original/Somebody/Uncategorized/Old Lamp").category, "home")
+})

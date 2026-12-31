@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs"
 import path from "node:path"
 import { ensurePrintQueue } from "./print-queue"
 import { ensureLibrary } from "./library"
+import { ensureChores } from "./chores"
 
 /**
  * SQLite database in appdata — an index rebuildable from the
@@ -218,6 +219,7 @@ function migrate(db: Database.Database) {
   } catch { /* already present */ }
 
   ensureLibrary(db)
+  ensureChores(db)
 }
 
 /** Key/value setting with a default. */
