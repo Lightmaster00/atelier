@@ -91,6 +91,16 @@ export const SOURCES: Source[] = [
   },
 ]
 
+/** The picture search alone, every site included: the caller decides what it believes. Same engine, same daily ceiling. */
+export const PICTURES: Source = {
+  ...SOURCES.find((s) => s.id === "searxng")!,
+  async search(text, get) {
+    const data = await json(`${get("searxng_url").replace(/\/+$/, "")}/search?${new URLSearchParams({ q: text, format: "json", categories: "images" })}`).catch((err: SourceError) => { throw err.status === 403 ? new SourceError("json-disabled", 0) : err })
+    return list(data.results).slice(0, 40).map((r): Candidate => ({ source: "web", site: siteName(r.url), title: str(r.title) ?? "", url: https(r.url) ?? "", image: https(r.img_src), thumb: https(r.thumbnail_src), description: str(r.content)?.slice(0, 300) })).filter((c) => c.image || c.thumb)
+  },
+}
+const siteName = (url: unknown) => { try { return new URL(String(url)).hostname.replace(/^www\./, "") } catch { return "" } }
+
 /** Settings first, then environment variables (ATELIER_CULTS_KEY…). */
 export const credential = (db: Database.Database) => (key: string) => getSetting(db, key, "") || process.env[`ATELIER_${key.toUpperCase()}`] || ""
 export const isReady = (db: Database.Database, s: Source) => s.fields.every((f) => credential(db)(f.key))
@@ -169,16 +179,20 @@ const robots = new Map<string, string | null>()
 export async function linkPreview(c: Candidate): Promise<Candidate> {
   const site = siteOf(c.url)
   if (!site || site.host === "myminifactory.com" || site.host === "thingiverse.com") return c
-  const u = new URL(c.url)
+  const html = await openPage(c.url)
+  return html ? readCard(html, c) : c
+}
+/** A page, when the site lets every robot read it. */
+export async function openPage(url: string): Promise<string | null> {
+  const u = new URL(url)
   if (!robots.has(u.origin)) {
     const res = await getPublic(`${u.origin}/robots.txt`, "text/plain")
     robots.set(u.origin, res ? ((await body(res, 500_000).catch(() => null))?.toString("utf8") ?? null) : null)
   }
   const rules = robots.get(u.origin)
-  if (rules == null || !robotsAllow(rules, u.pathname + u.search)) return c
-  const res = await getPublic(c.url, "text/html")
-  const html = res && (await body(res, 3_000_000).catch(() => null))?.toString("utf8")
-  return html ? readCard(html, c) : c
+  if (rules == null || !robotsAllow(rules, u.pathname + u.search)) return null
+  const res = await getPublic(url, "text/html")
+  return (res && (await body(res, 3_000_000).catch(() => null))?.toString("utf8")) || null
 }
 export function readCard(html: string, c: Candidate): Candidate {
   const meta = (name: string) => {
@@ -200,5 +214,5 @@ export function readCard(html: string, c: Candidate): Candidate {
   const title = meta("og:title")
   const by = title?.match(/\sby\s+([^|・]+?)(\s*(\||・|\s-\s).*)?$/i)?.[1]?.trim()
   if (creator && siteOf(c.url)?.name.toLowerCase().startsWith(creator.toLowerCase())) creator = undefined // the shop, not the artist
-  return { ...c, title: title ? cleanTitle(by ? title.replace(/\s+by\s[\s\S]*$/i, "") : title) || c.title : c.title, creator: c.creator ?? creator ?? by, image: c.image ?? image ?? https(meta("og:image")), description: meta("og:description") ?? c.description }
+  return { ...c, title: title ? cleanTitle(by ? title.replace(/\s+by\s[\s\S]*$/i, "") : title) || c.title : c.title, creator: c.creator ?? creator ?? by, image: c.image ?? image ?? [https(meta("og:image"))].find((i) => i && !/og[-_]?image|logo|default|placeholder/i.test(i.split("/").pop()!)), description: meta("og:description") ?? c.description }
 }

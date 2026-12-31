@@ -220,9 +220,10 @@ export const clearErrors = (db: Database.Database) => { for (const s of SOURCES)
 /** One polite call: spaced out, counted, and the source rests when it complains. */
 export async function ask(source: Source, text: string): Promise<Candidate[]> {
   const db = getDb()
-  const wait = (nextCall.get(source.id) ?? 0) - Date.now()
-  if (wait > 0) await new Promise((r) => setTimeout(r, wait))
-  nextCall.set(source.id, Date.now() + source.gapMs)
+  // Two robots share the search engine: each takes its turn before waiting for it.
+  const turn = Math.max(Date.now(), nextCall.get(source.id) ?? 0)
+  nextCall.set(source.id, turn + source.gapMs)
+  if (turn > Date.now()) await new Promise((r) => setTimeout(r, turn - Date.now()))
   const state = sourceState(db, source.id)
   try {
     const found = await source.search(text, credential(db))

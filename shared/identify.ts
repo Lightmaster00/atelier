@@ -10,6 +10,7 @@ export interface Candidate {
   url: string
   creator?: string
   image?: string
+  thumb?: string // the same, small, kept by the search engine
   description?: string
   tags?: string[]
   same?: boolean // its picture is one of the pictures of the model
@@ -20,7 +21,7 @@ export interface Scored extends Candidate { score: number; why: Array<"picture" 
 export const normalize = (s: string) =>
   s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
 /** Same person or studio, whatever the spacing: “NomNom Figures” / “nomnomfigures”. */
-const compact = (s: string) => normalize(s).replaceAll(" ", "")
+export const compact = (s: string) => normalize(s).replaceAll(" ", "")
 
 const NOISE = new Set(("stl stls obj 3mf 3d file files model models modele print prints printed printing printable ready for the of and a an in on with by from to de la le les du des et un une pour " +
   "figure figurine figurines figures statue statuette miniature miniatures mini sculpture fanart fan art free download pack set kit assembly garage sfw nsfw version full hd new fdm sla resin supported presupported unsupported cut uncut split keyed copy repaired").split(" "))
@@ -29,7 +30,7 @@ export function words(s: string): string[] {
   return [...new Set(normalize(s).split(" ").filter((w) => w && !NOISE.has(w) && !/^v\d+$/.test(w)))]
 }
 
-const looseEqual = (a: string, b: string) => a === b || (a.length > 4 && b.length > 4 && (a === `${b}s` || b === `${a}s`))
+export const looseEqual = (a: string, b: string) => a === b || (a.length > 4 && b.length > 4 && (a === `${b}s` || b === `${a}s`))
 const shared = (a: string[], b: string[]) => a.filter((x) => b.some((y) => looseEqual(x, y))).length
 
 /** Does this text name the creator? Short names must stand alone as a word. */
