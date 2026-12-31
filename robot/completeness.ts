@@ -4,7 +4,8 @@ import path from "node:path"
 /**
  * Completeness:
  *  - “Complete” / “Incomplete (x/y)” when a reference list exists (Info.nfo);
- *  - “Probably incomplete” for numbered series with a gap or unbalanced L/R pairs;
+ *  - “Probably incomplete” for numbered series with a hole. A left arm alone says nothing: the
+ *    other one is often part of the body;
  *  - “Archive to extract” when only .zip/.rar/.7z are present;
  *  - “Empty” without any 3D file; otherwise “Unverified”.
  * The manual status always wins (handled elsewhere).
@@ -24,6 +25,36 @@ export function countReferenceParts(nfoText: string): number | undefined {
   return parts && parts.length > 0 ? parts.length : undefined
 }
 
+/** part_1, part_2, part_4… Sizes (25, 32, 40) and catalogue numbers are not a series: it starts at 0 or 1 and has more parts than holes. */
+function hasGap(names: string[]): boolean {
+  const series = new Map<string, Set<number>>()
+  for (const name of names) {
+    // 561_13_13_blade_fdm: a catalogue number, then the part's own, twice.
+    const part = name.match(/^(\d{2,4})_(\d{1,3})_\2(?:_|$).*?(fdm|sla)?(?:_\d+)?$/)
+    if (part) {
+      const id = `${part[1]} ${part[3] ?? ""}`
+      series.set(id, (series.get(id) ?? new Set<number>()).add(Number(part[2])))
+      continue
+    }
+    const m = name.match(/^([a-zà-ÿ_\- ]+?)[\s_-]*(\d{1,3})(?:[\s_-]*(?:(?:-|_|to|&|\+)[\s_-]*(\d{1,3})|[a-z]))?$/)
+    if (!m) continue
+    const prefix = m[1]!.replace(/[\s_-]+$/, ""), from = Number(m[2]), to = m[3] ? Number(m[3]) : from
+    const nums = series.get(prefix) ?? new Set<number>()
+    series.set(prefix, nums)
+    for (let i = from; i <= to && i - from < 50; i++) nums.add(i)
+    nums.add(from)
+  }
+  for (const [id, nums] of series) {
+    // Connectors are shared: 561_10_10_lock has no fdm or sla in its name.
+    if (/^\d+ [a-z]/.test(id)) for (const n of series.get(id.replace(/[a-z]+$/, "")) ?? []) nums.add(n)
+    if (nums.size < 3 || /^\d+ $/.test(id) && (series.has(`${id}fdm`) || series.has(`${id}sla`))) continue
+    const last = Math.max(...nums), first = Math.min(...nums)
+    const holes = last - first + 1 - nums.size
+    if (first <= 1 && holes > 0 && holes * 2 < nums.size) return true
+  }
+  return false
+}
+
 export function detectCompleteness(input: CompletenessInput): string {
   const meshFiles = input.files.filter((f) => MESH_EXTS.has(f.ext.toLowerCase()))
   if (meshFiles.length === 0) {
@@ -37,33 +68,8 @@ export function detectCompleteness(input: CompletenessInput): string {
     return have >= want ? "complet" : `incomplet ${have}/${want}`
   }
 
-  // Numbered series with a gap? part_1..part_n, arm1, step2...
-  const numbersByPrefix = new Map<string, Set<number>>()
-  for (const f of meshFiles) {
-    const base = path.basename(f.rel, f.ext).toLowerCase()
-    const m = base.match(/^([a-zà-ÿ_\- ]+?)[\s _-]?(\d{1,3})$/)
-    if (!m) continue
-    const prefix = m[1].replace(/[\s_\-]+$/, "")
-    if (!numbersByPrefix.has(prefix)) numbersByPrefix.set(prefix, new Set())
-    numbersByPrefix.get(prefix)!.add(parseInt(m[2], 10))
-  }
-  for (const nums of numbersByPrefix.values()) {
-    const sorted = [...nums].sort((a, b) => a - b)
-    if (sorted.length < 2) continue
-    const full = sorted[sorted.length - 1]
-    let missing = 0
-    for (let i = sorted[0]; i <= full; i++) if (!nums.has(i)) missing++
-    if (missing > 0) return "probablement incomplet"
-  }
-
-  // Paire gauche / droite bancale ?
-  const lefts = meshFiles.filter((f) => /\b(left|gauche|_l\b|-l\.)|l_|_left/i.test(path.basename(f.rel))).length
-  const rights = meshFiles.filter((f) => /\b(right|droite|_r\b|-r\.)|r_|_right/i.test(path.basename(f.rel))).length
-  if ((lefts === 0) !== (rights === 0) || Math.abs(lefts - rights) > 0) {
-    if (lefts !== rights && (lefts > 0 || rights > 0)) return "probablement incomplet"
-  }
-
-  return "non vérifié"
+  const names = meshFiles.map((f) => path.basename(f.rel, path.extname(f.rel)).toLowerCase())
+  return hasGap(names) ? "probablement incomplet" : "non vérifié"
 }
 
 /** Lists the files of a folder (for reuse). */

@@ -89,9 +89,15 @@ test("detectCompleteness: complete numbered series", () => {
   assert.equal(detectCompleteness({ files }), "non vérifié")
 })
 
-test("detectCompleteness : paire gauche/droite bancale", () => {
-  const files = [mesh("arm_left.stl"), mesh("arm_right.stl"), mesh("leg_left.stl")]
-  assert.equal(detectCompleteness({ files }), "probablement incomplet")
+test("detectCompleteness: a lone arm, sizes and catalogue numbers prove nothing", () => {
+  for (const names of [["arm_left", "arm_right", "leg_left"], ["easter_egg_gyroid", "easter_egg_pixel"], ["alien_hand_controller_holder"], ["base_25", "base_32", "base_40"]])
+    assert.equal(detectCompleteness({ files: names.map((n) => mesh(`${n}.stl`)) }), "non vérifié", names[0])
+})
+
+test("detectCompleteness: numbers written twice, connectors shared by the FDM and SLA sets", () => {
+  const set = ["561_1_1_head_fdm", "561_2_2_body_fdm", "561_3_3_ge_lock_x4", "561_4_4_legs_fdm"]
+  assert.equal(detectCompleteness({ files: set.map((n) => mesh(`${n}.stl`)) }), "non vérifié")
+  assert.equal(detectCompleteness({ files: set.filter((n) => !n.includes("lock")).map((n) => mesh(`${n}.stl`)) }), "probablement incomplet")
 })
 
 test("detectCompleteness: balanced pairs", () => {

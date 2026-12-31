@@ -1,6 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { cleanName, collectionLabel, licenseSpellings, universeOf } from "../shared/names"
+import { isHousehold, saysNothing } from "../shared/guess"
 
 test("names people can read", () => {
   // Real folder names: [folder, license, creator, collection, expected]
@@ -36,4 +37,11 @@ test("families, spellings and collections", () => {
   assert.equal(collectionLabel("2021-06 - Depths of Hell (372-385)"), "Depths of Hell")
   for (const c of ["Uncategorized", "S", "Figure", "", null]) assert.equal(collectionLabel(c), null)
   assert.equal(collectionLabel("NomNom", { creator: "NomNom Figures" }), null)
+})
+
+test("a description is not a name, a lamp is not a figure", () => {
+  assert.ok(saysNothing("A detailed 3D printed model of a Mandalorian figure standing on a rocky base"))
+  assert.ok(!saysNothing("The Statue of Liberty"))
+  assert.ok(isHousehold("80\u2019s Sole Planter") && isHousehold("Knights Bookend"))
+  assert.ok(!isHousehold("Lightning McQueen") && !isHousehold("Dragon Helmet"))
 })

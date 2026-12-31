@@ -25,7 +25,7 @@ import type { Source } from "./sources"
  * recorded and can be undone.
  */
 interface ModelRow { id: number; path: string; name: string; category: string; license: string | null; creator: string | null; collection: string | null; held: number }
-export interface Filing { name: string; creator: string; license: string; collection: string }
+export interface Filing { name: string; creator: string; license: string; collection: string; category?: string }
 
 const COLUMNS = "id, path, name, category, license, creator, collection, held"
 const known = knownCreator
@@ -51,7 +51,7 @@ export function existingName(parent: string, name: string): string | undefined {
 
 /** Free destination for a model. The last level is always a new folder. */
 export function destination(m: { category: string; path: string }, f: Filing): string {
-  const segments = targetSegments({ category: m.category || "figures", ...f }).map(folderName)
+  const segments = targetSegments({ ...f, category: f.category || m.category || "figures" }).map(folderName)
   let dir = path.resolve(config.libraryPath)
   for (const s of segments.slice(0, -1)) dir = path.join(dir, existingName(dir, s) ?? s)
   const last = segments.at(-1)!

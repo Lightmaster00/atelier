@@ -5,7 +5,7 @@ import path from "node:path"
 import AdmZip from "adm-zip"
 import type Database from "better-sqlite3"
 import { getDb } from "../shared/db"
-import { creatorOf, dropName, licenseFromText, saysNothing, withoutLicense } from "../shared/guess"
+import { creatorOf, dropName, isHousehold, licenseFromText, saysNothing, withoutLicense } from "../shared/guess"
 import { folderName } from "../shared/identify"
 import { UNKNOWN_CREATOR } from "../shared/library"
 import { cleanName, licenseIn } from "../shared/names"
@@ -125,6 +125,7 @@ export function findSame(db: Database.Database, dir: string): number | null {
 /** Category folder already used for this type in the library, else the most common one. */
 function categoryFor(db: Database.Database, name: string): string {
   const most = (where: string, ...args: string[]) => (db.prepare(`SELECT category FROM models WHERE ${where} category > '' AND missing_since IS NULL AND held = 0 GROUP BY category ORDER BY COUNT(*) DESC LIMIT 1`).get(...args) as { category: string } | undefined)?.category
+  if (isHousehold(name) && db.prepare("SELECT 1 FROM models WHERE category = 'home' AND missing_since IS NULL").get()) return "home"
   return most("type = ? AND", classifyType("", name)) ?? most("") ?? "figures"
 }
 

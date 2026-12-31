@@ -355,3 +355,11 @@ test("supported versions leave the models, never the last thing to print", async
   assert.ok(bad.error)
   assert.ok(existsSync(path.join(base, a, "STL/body.stl")))
 })
+
+test("a vase among the figures goes to the house", async () => {
+  put("figures/Original/Somebody/Uncategorized/Shell Vase/vase.stl", body(940))
+  await scanLibrary()
+  const [r] = await correct([{ op: "set", path: "figures/Original/Somebody/Uncategorized/Shell Vase", category: "home" }])
+  assert.equal(r.error, undefined)
+  assert.ok(existsSync(path.join(base, "parts/home/Original/Somebody/Uncategorized/Shell Vase/vase.stl")))
+})

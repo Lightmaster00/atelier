@@ -1,6 +1,6 @@
 {
   "name": "atelier",
-  "version": "0.9.10",
+  "version": "0.9.11",
   "type": "module",
   "private": true,
   "scripts": {
@@ -33,6 +33,7 @@
   },
   "overrides": {
     "tar": "^8.1.10",
-    "minimatch": "^11.0.10"
+    "minimatch": "^11.0.10",
+    "glob": "^15.0.20"
   }
 }

@@ -21,7 +21,7 @@ import { organizeModel, scanning } from "./organize"
  * `<name>.result.json`. Nothing is deleted: exact copies are set aside in
  * `_doublons`, next to the library.
  *
- *   { "op": "set", "path", "name"?, "creator"?, "license"?, "collection"? }
+ *   { "op": "set", "path", "name"?, "creator"?, "license"?, "collection"?, "category"? }
  *   { "op": "split", "path", "items"?: { "<sub-folder>": { "name"?, "license"? } | false } }
  *   { "op": "merge", "paths", "name", "creator"?, "license"? }
  *   { "op": "gather", "path", "from", "sub"? }  the files of `from` that `path` lacks join it
@@ -36,7 +36,7 @@ import { organizeModel, scanning } from "./organize"
  *   { "op": "duplicates" }
  *   { "op": "restore", "path": "<name>" }  brings back the copies set aside by <name>.json
  */
-interface Values { name?: string; creator?: string; license?: string; collection?: string }
+interface Values { name?: string; creator?: string; license?: string; collection?: string; category?: string }
 export interface Correction extends Values { op: string; path?: string; from?: string; to?: string; sub?: string; paths?: string[]; skip?: string[]; figures?: Figure[]; files?: Array<[string, string] | string>; items?: Record<string, Values | false> }
 interface Row { id: number; path: string; name: string; category: string; license: string | null; creator: string | null; collection: string | null; held: number; mesh_count: number; total_size: number }
 
@@ -63,7 +63,7 @@ async function set(db: Database.Database, m: Row, v: Values): Promise<string> {
   const license = v.license ?? m.license ?? ""
   const creator = v.creator ?? knownCreator(m.creator) ?? ""
   const name = v.name ?? cleanName(m.name, { license, creator, collection: m.collection })
-  const r = await applyIdentity(m.id, { name, creator, license, collection: v.collection ?? m.collection ?? "Uncategorized" }, null, "user")
+  const r = await applyIdentity(m.id, { name, creator, license, collection: v.collection ?? m.collection ?? "Uncategorized", category: v.category }, null, "user")
   return r.target
 }
 
