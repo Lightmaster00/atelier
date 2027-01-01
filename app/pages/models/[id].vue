@@ -43,6 +43,8 @@ const hidden = ref<Set<number>>(new Set())
 const picked = ref<number | null>(null)
 const stage = ref<"3d" | "photos">("3d")
 const photo = ref(0)
+const viewing = ref<{ pictures: Array<{ src: string; name: string }>; start: number; main?: boolean } | null>(null)
+function viewed(i: number) { if (viewing.value?.main) photo.value = i; viewing.value = null }
 const original = ref<FileRow | null>(null) // full-detail view of one part
 function fileUrl(f: FileRow): string {
   return `/api/file?path=${encodeURIComponent((data.value!.model.path as string) + "/" + f.rel_path)}`
@@ -95,7 +97,7 @@ onMounted(async () => {
   // The photo first, the parts one button away.
   if (imageFiles.value.length) {
     if (route.query.view !== "3d" || !parts.value.length) stage.value = "photos"
-    photo.value = Math.max(0, imageFiles.value.findIndex((f) => f.thumb_url?.endsWith(`/${data.value!.model.cover}`)))
+    photo.value = 0
   }
   shortlist.load()
   prepare()
@@ -126,7 +128,8 @@ function toggle(fileId: number) {
 }
 
 const meshFiles = computed(() => (data.value?.files ?? []).filter((f) => !f.is_image))
-const imageFiles = computed(() => (data.value?.files ?? []).filter((f) => f.is_image))
+const imageFiles = computed(() => (data.value?.files ?? []).filter((f) => f.is_image).sort((a, b) => Number(isCover(b)) - Number(isCover(a)))) // the cover first
+const isCover = (f: FileRow) => !!data.value?.model.cover && !!f.thumb_url?.endsWith(`/${data.value.model.cover}`)
 const is3d = (f: FileRow) => VIEWABLE_EXTS.has(f.ext) || f.ext === ".3mf"
 const group = computed(() => defaultGroup(meshFiles.value.map((f) => ({ ...f, variant: f.variant_name, hasMesh: is3d(f) }))))
 const visibleFiles = computed(() => {
@@ -307,6 +310,7 @@ async function recordPrint() {
 
 <template>
   <div v-if="data" :style="paintStyle(paint)">
+   <PhotoViewer v-if="viewing" :pictures="viewing.pictures" :start="viewing.start" @close="viewed" />
    <div class="colour"><div class="in">
     <nav class="crumbs">
       <NuxtLink :to="{ path: '/', query: { category: data.model.category || undefined, view: 'all' } }">{{ data.model.category ? categoryName(data.model.category) : t("browse.library") }}</NuxtLink>
@@ -317,7 +321,7 @@ async function recordPrint() {
     <div class="top">
       <section class="show">
         <AssemblyViewer v-if="stage === '3d'" v-model:hidden="hidden" v-model:picked="picked" :parts="viewerParts" :pending="pending" :up="data.up" :tint="RESINS.find((r) => r[0] === resin)![1]" @stand="standUp" />
-        <a v-else class="photo" :href="fileUrl(imageFiles[photo]!)" target="_blank" rel="noopener"><img :src="imageFiles[photo]!.large_url ?? fileUrl(imageFiles[photo]!)" :alt="imageFiles[photo]!.rel_path" /></a>
+        <button v-else class="photo" :aria-label="t('viewer.open')" @click="viewing = { pictures: imageFiles.map((f) => ({ src: f.ext === '.gif' ? fileUrl(f) : f.large_url ?? fileUrl(f), name: f.rel_path })), start: photo, main: true }"><img :src="imageFiles[photo]!.large_url ?? fileUrl(imageFiles[photo]!)" :alt="imageFiles[photo]!.rel_path" /></button>
         <div v-if="stage === '3d' && parts.length" class="resins" role="group" :aria-label="t('model.resin')">
           <button v-for="[name, hex] in RESINS.slice(0, viewerParts.length > 1 ? 4 : 3)" :key="name" :class="name" :style="hex ? { background: hex } : undefined" :aria-pressed="resin === name" :aria-label="t(`model.resin.${name}`)" :title="t(`model.resin.${name}`)" @click="resin = name" />
         </div>
@@ -491,10 +495,10 @@ async function recordPrint() {
       <div v-if="!data.prints.length" class="blank"><strong>{{ t("model.noPrints") }}</strong>{{ t("model.noPrintsHint") }}</div>
       <template v-else>
         <div v-if="successPhotos.length" class="results" data-testid="success-photos">
-          <a v-for="p in successPhotos" :key="p.id" :href="`/api/prints/${p.id}/photo`" target="_blank" rel="noopener">
+          <button v-for="(p, i) in successPhotos" :key="p.id" class="proof" :aria-label="t('viewer.open')" @click="viewing = { pictures: successPhotos.map((x) => ({ src: `/api/prints/${x.id}/photo`, name: x.created_at.slice(0, 10) })), start: i }">
             <img :src="`/api/prints/${p.id}/photo`" :alt="t('model.successPhotoAlt', { date: p.created_at.slice(0, 10) })" loading="lazy" />
             <span class="small muted">{{ p.created_at.slice(0, 10) }}<template v-if="p.printer_name">, {{ p.printer_name }}</template></span>
-          </a>
+          </button>
         </div>
         <div class="panel">
           <table>
@@ -536,7 +540,8 @@ async function recordPrint() {
 .resins button { width: 2.6rem; height: 2.6rem; padding: 0; border: 3px solid var(--ground); outline: 2px solid transparent; }
 .resins button[aria-pressed="true"] { outline-color: #fff; }
 .resins .parts { background: conic-gradient(#7fa3f0 0 25%, #f0a48c 0 50%, #8ccfb4 0 75%, #e8c873 0); }
-.photo { display: grid; place-items: center; height: min(74vh, 780px); }
+.photo { width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; display: grid; place-items: center; height: min(74vh, 780px); }
+.proof { padding: 0; border: 0; background: none; border-radius: var(--r-m); cursor: zoom-in; }
 .photo img { max-width: 100%; max-height: min(74vh, 780px); object-fit: contain; border-radius: var(--r-l); }
 .film { display: flex; gap: 5px; margin-top: 0.6rem; overflow-x: auto; scrollbar-width: thin; padding: 3px; }
 .film button { padding: 0; border: 0; border-radius: var(--r-m); width: 4rem; height: 4rem; flex: none; overflow: hidden; }

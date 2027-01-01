@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.15.2 — January 1, 2027
+
+- In the banner, only the button opens the model: neither its photo nor its name does.
+- A photo opens in large inside Atelier, with the next ones a key away, instead of a bare file in a new tab.
+
 ## 0.15.1 — January 1, 2027
 
 - **Atelier picks the right picture.** It measures the pictures of each model and takes an upright one that shows it, before the adverts as wide as a page and the assembly guides. A photo added by hand always comes first.

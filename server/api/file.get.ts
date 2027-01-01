@@ -42,8 +42,6 @@ export default defineEventHandler((event) => {
   const ext = path.extname(abs).toLowerCase()
   setResponseHeader(event, "content-type", MIME[ext] ?? "application/octet-stream")
   // Images display inline; everything else downloads.
-  if (!MIME[ext]?.startsWith("image/")) {
-    setResponseHeader(event, "content-disposition", contentDisposition(path.basename(abs)))
-  }
+  setResponseHeader(event, "content-disposition", contentDisposition(path.basename(abs), MIME[ext]?.startsWith("image/") ? "inline" : "attachment"))
   return sendStream(event, createReadStream(abs))
 })
