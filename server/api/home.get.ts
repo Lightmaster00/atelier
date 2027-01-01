@@ -15,8 +15,10 @@ export default defineEventHandler(() => {
   const pick = (where: string, limit: number, ...params: unknown[]) =>
     (db.prepare(`SELECT ${FIELDS} FROM models m WHERE ${SHOWN} AND ${where} ORDER BY ${TODAY} LIMIT ?`).all(...params, limit) as Row[]).map(show)
 
-  const whole = "m.render IS NOT NULL"
-  const hero = pick(`${whole} AND m.mesh_count BETWEEN 1 AND 3 AND m.total_size > 3000000`, 1)[0] ?? pick(whole, 1)[0] ?? null
+  // Its photo fills the banner: a large one first, never a thumbnail found somewhere.
+  const LARGE = "EXISTS (SELECT 1 FROM model_files f WHERE f.model_id = m.id AND f.thumb = m.cover AND f.size > 60000)"
+  const chosen = pick(LARGE, 1)[0] ?? pick("1", 1)[0]
+  const hero = chosen ? { ...chosen, photo_url: chosen.cover_url ? `${chosen.cover_url}-l` : null } : null
   const categories = db.prepare(`SELECT COALESCE(m.category, '') AS value, COUNT(*) AS count FROM models m WHERE ${SHOWN} GROUP BY 1 ORDER BY 2 DESC`).all() as Array<{ value: string; count: number }>
   return {
     hero,

@@ -68,8 +68,9 @@ async function prepare() {
 }
 onBeforeUnmount(() => clearTimeout(timer))
 
+const gone = ref("")
 async function load() {
-  data.value = await $fetch(`/api/models/${id}`)
+  data.value = await $fetch<NonNullable<typeof data.value>>(`/api/models/${id}`)
   printers.value = await $fetch("/api/printers").catch(() => [])
   const mats = await $fetch("/api/materials").catch(() => null)
   stock.value = (mats?.stock ?? []).filter((s: any) => !s.archived)
@@ -89,8 +90,13 @@ async function load() {
 }
 const prefilled = ref(false)
 onMounted(async () => {
-  await load()
-  if (!parts.value.length && imageFiles.value.length) stage.value = "photos"
+  // Merged, set aside or deleted since the link was made.
+  try { await load() } catch (err: any) { ground.value = null; gone.value = err.statusCode === 404 || Number.isNaN(id) ? t("model.gone") : t("common.failed", { msg: err.statusMessage ?? err.message }); return }
+  // The photo first, the parts one button away.
+  if (imageFiles.value.length) {
+    if (route.query.view !== "3d" || !parts.value.length) stage.value = "photos"
+    photo.value = Math.max(0, imageFiles.value.findIndex((f) => f.thumb_url?.endsWith(`/${data.value!.model.cover}`)))
+  }
   shortlist.load()
   prepare()
   loadMore()
@@ -244,18 +250,19 @@ async function runEstimate() {
 async function exportFiles() {
   const paths = meshFiles.value.filter((f) => selected.value.has(f.id)).map((f) => f.rel_path)
   if (!paths.length) return
-  const blob = await $fetch<Blob>("/api/export", { method: "POST", body: { modelId: id, filePaths: paths }, responseType: "blob" })
-  const disposition = "attachment"
-  const url = URL.createObjectURL(blob)
+  const res = await $fetch.raw<Blob>("/api/export", { method: "POST", body: { modelId: id, filePaths: paths }, responseType: "blob" }).catch((err: any) => { editError.value = t("common.failed", { msg: err.statusMessage ?? err.message }); return null })
+  if (!res?._data) return
+  // One part comes as it is, several as an archive: the server knows the name.
+  const name = res.headers.get("content-disposition")?.match(/filename\*=UTF-8''([^;]+)/)?.[1]
+  const url = URL.createObjectURL(res._data)
   const a = document.createElement("a")
   a.href = url
-  a.download = `atelier-model${id}.zip`
+  a.download = name ? decodeURIComponent(name) : `atelier-model${id}.zip`
   a.style.display = "none"
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
-  void disposition
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 // Print queue
@@ -510,6 +517,7 @@ async function recordPrint() {
     </section>
    </main>
   </div>
+  <main v-else-if="gone"><h1>{{ gone }}</h1><p><NuxtLink to="/" class="primary">{{ t("common.home") }}</NuxtLink></p></main>
   <main v-else><p class="muted">{{ t("common.loading") }}</p></main>
 </template>
 

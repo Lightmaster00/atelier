@@ -1,3 +1,5 @@
+import { Socket } from "node:net"
+
 /**
  * The API refuses any unencrypted remote connection (design requirement):
  * the local network — localhost, private IPs, Tailscale/WireGuard-style VPNs —
@@ -16,6 +18,9 @@ export default defineEventHandler((event) => {
 
   // Direct HTTPS, or terminated by a reverse proxy that declares it.
   if (req.socket?.encrypted || req.headers["x-forwarded-proto"] === "https") return
+
+  // The server asking itself (the page shown for an error): the request it answers went through here already.
+  if (!(req.socket instanceof Socket)) return
 
   const remote = req.socket?.remoteAddress ?? ""
   const isLocalNetwork =

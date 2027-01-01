@@ -1,6 +1,6 @@
-import { createReadStream, readFileSync, existsSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { createReadStream, existsSync } from "node:fs"
 import path from "node:path"
-import AdmZip from "adm-zip"
 import { getDb } from "~~/shared/db"
 import { config } from "../../robot/config"
 import { contentDisposition } from "~~/shared/content-disposition"
@@ -34,17 +34,22 @@ export default defineEventHandler(async (event) => {
 
   if (absPaths.length === 1) {
     // Fichier d'origine, sans conversion.
-    const abs = absPaths[0]
+    const abs = absPaths[0]!
     setResponseHeader(event, "content-type", "application/octet-stream")
     setResponseHeader(event, "content-disposition", contentDisposition(`atelier-model${body.modelId}-${safeName}${path.extname(abs)}`))
     return sendStream(event, createReadStream(abs))
   }
 
-  // Several parts: grouped .zip.
-  const zip = new AdmZip()
-  for (const abs of absPaths) zip.addLocalFile(abs)
-  const buffer = zip.toBuffer()
+  // Several parts: a .zip written as it is sent, folders kept (two parts may share a name) and nothing held in memory.
+  const names = absPaths.map((abs) => `./${path.relative(model.path, abs)}`)
+  const zip = spawn("bsdtar", ["--format", "zip", "--options", "zip:compression=store", "-cf", "-", "-C", model.path, "--", ...names], { stdio: ["ignore", "pipe", "pipe"] })
+  let said = ""
+  zip.stderr.on("data", (d) => { said = (said + d).slice(-500) })
+  await new Promise<void>((resolve, reject) => { zip.once("spawn", resolve); zip.once("error", (err) => reject(createError({ statusCode: 500, statusMessage: `archive: ${err.message}` }))) })
+  // An archive that stops half way must not pass for a whole one.
+  zip.on("close", (code) => { if (code) { console.error(`[export] model ${body.modelId}: ${said}`); event.node.res.destroy() } })
+  event.node.res.on("close", () => { if (zip.exitCode === null) zip.kill() })
   setResponseHeader(event, "content-type", "application/zip")
   setResponseHeader(event, "content-disposition", contentDisposition(`atelier-model${body.modelId}-${safeName}.zip`))
-  return buffer
+  return sendStream(event, zip.stdout)
 })
