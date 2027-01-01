@@ -3,6 +3,9 @@ import type { FrKey } from "./fr"
 
 const en: Record<FrKey, string> = {
   // Common
+  "common.home": "Back to the library",
+  "common.noPage": "This page does not exist",
+  "model.gone": "This model is no longer in the library",
   "common.loading": "Loading…",
   "common.save": "Save",
   "common.cancel": "Cancel",

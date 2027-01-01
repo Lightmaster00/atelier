@@ -1,6 +1,9 @@
 // French dictionary — optional translation; every key of en.ts must exist here.
 const fr = {
   // Commun
+  "common.home": "Retour à la bibliothèque",
+  "common.noPage": "Cette page n'existe pas",
+  "model.gone": "Ce modèle n'est plus dans la bibliothèque",
   "common.loading": "Chargement…",
   "common.save": "Enregistrer",
   "common.cancel": "Annuler",

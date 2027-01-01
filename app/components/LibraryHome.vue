@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CardModel } from "./ModelCard.vue"
 /** Entrance of the library: one model of the day, a shelf per category, the universes in full letters. */
-interface Home { hero: CardModel | null; recent: CardModel[]; shelves: Array<{ value: string; count: number; models: CardModel[] }>; universes: Array<{ value: string; count: number }> }
+interface Home { hero: (CardModel & { photo_url: string | null }) | null; recent: CardModel[]; shelves: Array<{ value: string; count: number; models: CardModel[] }>; universes: Array<{ value: string; count: number }> }
 const { t } = useI18n()
 const { nobody, categoryName } = useLibraryNames()
 const ground = useGround()
@@ -9,7 +9,7 @@ const home = useState<Home | null>("atelier-home", () => null)
 const error = ref("")
 const INKS = ["", "#ff8d7a", "", "#ffd24a", "", "#7fd2ff", "", "#8fe0a2", "#d6c6ff"]
 const about = (m: CardModel) => [m.license === "Original" ? null : m.license, nobody(m.creator) ? null : m.creator].filter(Boolean).join(", ")
-const colour = () => { ground.value = home.value?.hero ? paintOf(home.value.hero.id).ground : null }
+const colour = () => { ground.value = home.value?.hero && !home.value.hero.photo_url ? paintOf(home.value.hero.id).ground : null }
 onMounted(async () => {
   await nextTick()
   colour()

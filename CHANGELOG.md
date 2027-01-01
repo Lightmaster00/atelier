@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.14.0 — January 1, 2027
+
+- **The photo comes first.** The banner of the home page shows the photo of the model of the day, in large, instead of its 3D parts; the page of a model opens on its photo, with the 3D view one button away.
+- **Export fixed.** One part is saved under its own format (it was named .zip); two parts of the same name in different folders are both in the archive, which is now written as it is sent, whatever its size.
+- The image is built with the exact versions of the libraries the tests ran with.
+- A model that is no longer there says so, instead of loading for ever. An address that does not exist has a page of its own, instead of a security message.
+
 ## 0.13.2 — December 31, 2026
 
 - **No more picture of a neighbour.** The picture search took a “Viking King” for the model named “King”. The title or the address of the page must now hold the name of the model and no other word, and name the studio. What the search had found is looked for again by this rule.
