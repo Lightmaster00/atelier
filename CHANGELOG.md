@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.14.1 — January 1, 2027
+
+- **A logo of its own**: an A printed layer by layer, the last one still hot. In the bar, on the sign-in page, in the tab of the browser, on the phone and in Unraid.
+
 ## 0.14.0 — January 1, 2027
 
 - **The photo comes first.** The banner of the home page shows the photo of the model of the day, in large, instead of its 3D parts; the page of a model opens on its photo, with the 3D view one button away.

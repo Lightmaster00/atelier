@@ -1,3 +1,5 @@
+<img src="public/logo.svg" width="96" alt="">
+
 # Atelier
 
 Self-hosted web app (**Atelier**) to manage a 3D model library: per-model pages, automatic metadata (license, character, creator, completeness), multilingual search, printers and materials. Full design document in [Library 3d.md](./Library%203d.md).

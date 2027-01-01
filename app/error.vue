@@ -8,6 +8,7 @@ const text = computed(() => (props.error.statusCode === 404 ? t("common.noPage")
 
 <template>
   <main class="lost">
+    <AppLogo :size="64" />
     <h1>{{ text }}</h1>
     <button class="primary" @click="clearError({ redirect: '/' })">{{ t("common.home") }}</button>
   </main>
