@@ -38,6 +38,8 @@ export function ensureLibrary(db: Database.Database) {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_model_files_thumb ON model_files(thumb) WHERE thumb IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_model_files_size ON model_files(size);
+    -- Width and height of the pictures, by thumbnail name: it follows a file that is renamed or read again. 0 when unreadable.
+    CREATE TABLE IF NOT EXISTS picture_sizes (thumb TEXT PRIMARY KEY, w INTEGER NOT NULL, h INTEGER NOT NULL) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS organize_moves (
       id INTEGER PRIMARY KEY, model_id INTEGER NOT NULL REFERENCES models(id) ON DELETE CASCADE,
       from_path TEXT NOT NULL, to_path TEXT NOT NULL, files_json TEXT NOT NULL, sheet_before TEXT,
@@ -128,8 +130,12 @@ export function ensureLibrary(db: Database.Database) {
 
 /** Name of the thumbnails of a picture. Kept in the database when the file is renamed. */
 export const thumbKey = (file: string, size: number) => createHash("sha1").update(`${file}\0${size}`).digest("hex")
-/** Pictures at the root of the model come before those of its sub-folders. */
-const COVER_OF = (id: string) => `(SELECT f.thumb FROM model_files f WHERE f.model_id = ${id} AND f.is_image = 1 AND f.size > 0 ORDER BY instr(f.rel_path, '/') > 0, f.rel_path LIMIT 1)`
+/** Wider than a poster: on sites that sell models, an advert with the model lost in the middle. */
+export const WIDE = "COALESCE(s.w > s.h * 1.2, 0)"
+const NOT_A_PORTRAIT = ["guide", "instruction", "assembly", "manual", "logo", "banner", "turnaround", "exploded", "readme", "scale", "license", "thank"].map((w) => `f.rel_path LIKE '%${w}%'`).join(" OR ")
+/** The picture that stands for a model: one added by hand, else an upright one that shows it, large enough; those at the root before those of its sub-folders. */
+const COVER_OF = (id: string) => `(SELECT f.thumb FROM model_files f LEFT JOIN picture_sizes s ON s.thumb = f.thumb WHERE f.model_id = ${id} AND f.is_image = 1 AND f.size > 0
+  ORDER BY CASE WHEN f.rel_path LIKE 'photo-atelier-%' THEN f.rel_path END DESC, COALESCE(s.w = 0, 0), ${WIDE}, (${NOT_A_PORTRAIT}), COALESCE(min(s.w, s.h) < 400, 0), instr(f.rel_path, '/') > 0, f.rel_path LIMIT 1)`
 export const refreshCover = (db: Database.Database, id: number) => { db.prepare(`UPDATE models SET cover = ${COVER_OF("models.id")} WHERE id = ?`).run(id) }
 
 /** Refreshes one model in the full-text index (its rowid is the model id). */

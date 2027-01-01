@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.15.1 — January 1, 2027
+
+- **Atelier picks the right picture.** It measures the pictures of each model and takes an upright one that shows it, before the adverts as wide as a page and the assembly guides. A photo added by hand always comes first.
+- The banner only shows upright and large photos, each card in the shape of its photo: no band, nothing cut.
+- The bar at the top takes the colour of the banner again when coming back to the home page.
+
 ## 0.15.0 — January 1, 2027
 
 - **The banner is a carousel**: a few models by their photo, each in a card on its own colour. Buttons, arrow keys, a swipe or a click on the next card turn them; “Show others” draws another handful.

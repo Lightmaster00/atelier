@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs"
 import path from "node:path"
 import sharp from "sharp"
 import { getDb } from "../shared/db"
+import { refreshCover } from "../shared/library"
 import { config } from "./config"
 
 /**
@@ -82,6 +83,46 @@ export async function makeCovers(budgetMs: number): Promise<{ done: number; left
     ready.add(key)
   }
   return { done, left: 0 }
+}
+
+/** Width and height of a picture, as shown. Zero when it cannot be read: it is never a cover then. */
+async function sizeOf(file: string): Promise<{ w: number; h: number }> {
+  try {
+    const { width = 0, height = 0, orientation = 1 } = await sharp(file, { failOn: "none", limitInputPixels: 400_000_000 }).metadata()
+    return orientation >= 5 ? { w: height, h: width } : { w: width, h: height }
+  } catch { return { w: 0, h: 0 } }
+}
+interface Unmeasured { thumb: string; model_id: number; rel_path: string; path: string }
+async function measure(rows: Unmeasured[]) {
+  const db = getDb()
+  const sizes = await Promise.all(rows.map((r) => turn(() => sizeOf(path.join(r.path, r.rel_path)))))
+  const put = db.prepare("INSERT OR REPLACE INTO picture_sizes (thumb, w, h) VALUES (?, ?, ?)")
+  db.transaction(() => {
+    // A folder out of reach for a moment says nothing of its pictures.
+    rows.forEach((r, i) => { if (sizes[i]!.w || exists(path.join(r.path, r.rel_path))) put.run(r.thumb, sizes[i]!.w, sizes[i]!.h) })
+    for (const id of new Set(rows.map((r) => r.model_id))) refreshCover(db, id)
+  })()
+}
+const UNMEASURED = `SELECT f.thumb, f.model_id, f.rel_path, m.path FROM model_files f JOIN models m ON m.id = f.model_id LEFT JOIN picture_sizes s ON s.thumb = f.thumb
+  WHERE f.is_image = 1 AND f.size > 0 AND f.thumb IS NOT NULL AND s.thumb IS NULL AND m.missing_since IS NULL`
+/** Measures the pictures of the library, in slices, and picks the best cover of each model again. */
+export async function measurePictures(budgetMs: number): Promise<{ done: number; more: boolean }> {
+  const until = Date.now() + budgetMs
+  let done = 0
+  for (;;) {
+    const rows = getDb().prepare(`${UNMEASURED} ORDER BY m.held, f.model_id, f.id LIMIT 60`).all() as Unmeasured[]
+    if (!rows.length) return { done, more: false }
+    const before = done
+    await measure(rows)
+    done += rows.length
+    if (rows.length < 60 || Date.now() > until || before === done) return { done, more: rows.length === 60 }
+  }
+}
+/** The same at once, for the few models a page is about to show. */
+export async function measureModels(ids: number[], each = 6) {
+  const first = getDb().prepare(`${UNMEASURED} AND f.model_id = ? ORDER BY instr(f.rel_path, '/') > 0, f.rel_path LIMIT ?`)
+  const rows = ids.flatMap((id) => first.all(id, each) as Unmeasured[])
+  if (rows.length) await measure(rows)
 }
 
 /** Removes the thumbnails of pictures that are gone. */
