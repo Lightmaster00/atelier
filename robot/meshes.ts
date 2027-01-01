@@ -1,6 +1,6 @@
 import { constants, setPriority } from "node:os"
 import { computeGeometry, prunePreviews } from "./previews"
-import { makeCovers, pruneThumbs } from "./thumbs"
+import { makeCovers, measurePictures, pruneThumbs } from "./thumbs"
 import { getDb } from "../shared/db"
 
 /**
@@ -17,14 +17,16 @@ async function main() {
   try { setPriority(constants.priority.PRIORITY_LOW) } catch { /* not allowed here: normal priority */ }
   for (;;) {
     try {
-      // Covers first: every page shows them.
+      // Which picture stands for each model, then its thumbnail: every page shows them.
+      const sizes = await measurePictures(10_000)
+      if (sizes.done > 0) console.log(`[robot] pictures: ${sizes.done} measured`)
       const covers = await makeCovers(10_000)
       if (covers.done > 0) console.log(`[robot] pictures: ${covers.done} thumbnail(s) made, ${covers.left} left`)
-      const { done, left } = await computeGeometry(covers.left ? 1000 : 60_000, visited)
+      const { done, left } = await computeGeometry(covers.left || sizes.more ? 1000 : 60_000, visited)
       if (done > 0) console.log(`[robot] geometry: ${done} mesh(es) read, ${left} left`)
       if (done > 0 && left === 0) { prunePreviews(); pruneThumbs() }
       // Short pause when idle: a model just opened in the browser is served next.
-      await new Promise((resolve) => setTimeout(resolve, done > 0 || covers.left ? 200 : 5000))
+      await new Promise((resolve) => setTimeout(resolve, done > 0 || covers.left || sizes.more ? 200 : 5000))
     } catch (err) {
       console.error("[robot] geometry:", (err as Error).message)
       await new Promise((resolve) => setTimeout(resolve, 60_000))

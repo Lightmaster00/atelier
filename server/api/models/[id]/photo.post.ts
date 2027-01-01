@@ -19,8 +19,10 @@ export default defineEventHandler(async (event) => {
   // What the file is, not what its name says.
   const ext = EXTS[(await sharp(data).metadata().catch(() => null))?.format ?? ""]
   if (!ext) throw createError({ statusCode: 400, statusMessage: "JPEG, PNG or WebP only" })
-  let n = 1, file = path.join(m.path, `photo${ext}`)
-  while (existsSync(file)) file = path.join(m.path, `photo_${++n}${ext}`)
+  // Chosen by hand: this name makes it the cover, the last one added first.
+  const name = () => path.join(m.path, `photo-atelier-${String(n).padStart(3, "0")}${ext}`)
+  let n = 1, file = name()
+  while (Object.values(EXTS).some((e) => existsSync(file.slice(0, -ext.length) + e))) { n++; file = name() }
   writeFileSync(file, data, { flag: "wx" })
   handOver(m.path, true)
   scanOne(m.path)

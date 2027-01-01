@@ -33,7 +33,7 @@ const notice = computed(() => {
 </template>
 
 <style scoped>
-.card { position: relative; min-width: 0; aspect-ratio: 3 / 4; border-radius: var(--r-p); overflow: hidden; background: var(--ground); color: #fff; }
+.card { position: relative; min-width: 0; aspect-ratio: 2 / 3; border-radius: var(--r-p); overflow: hidden; background: var(--ground); color: #fff; }
 .face { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; color: inherit; text-align: left; }
 .face:hover { text-decoration: none; }
 .face:focus-visible { outline: 3px solid var(--text); outline-offset: -5px; }

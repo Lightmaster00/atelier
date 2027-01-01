@@ -1,10 +1,11 @@
 import { getDb } from "~~/shared/db"
-import { groups, STATES } from "~~/shared/library"
+import { groups, STATES, WIDE } from "~~/shared/library"
+import { measureModels } from "../../robot/thumbs"
 
 interface Row { id: number; name: string; license: string | null; creator: string | null; mesh_count: number; completeness: string; manual_status: string | null; cover: string | null; render: string | null }
 
 /** What the library opens on: a few models of the day, a shelf per category, the fullest universes. The choice changes every day, not at every visit. */
-export default defineEventHandler((event) => {
+export default defineEventHandler(async (event) => {
   const db = getDb()
   // `turn`: another handful for the banner, asked with its button.
   const turn = Math.min(Math.abs(Math.trunc(Number(getQuery(event).turn))) || 0, 1_000_000)
@@ -15,12 +16,20 @@ export default defineEventHandler((event) => {
   const TODAY = `((m.id * 7919 + ${day} * 104729) % 100003)`
   const show = ({ cover, render, ...m }: Row) => ({ ...m, cover_url: thumbUrl(cover), render_url: drawingUrl(render) })
   const pick = (where: string, limit: number, ...params: unknown[]) =>
-    (db.prepare(`SELECT ${FIELDS} FROM models m WHERE ${SHOWN} AND ${where} ORDER BY ${TODAY} LIMIT ?`).all(...params, limit) as Row[]).map(show)
+    (db.prepare(`SELECT ${FIELDS} FROM models m LEFT JOIN picture_sizes s ON s.thumb = m.cover WHERE ${SHOWN} AND ${where} ORDER BY ${WIDE}, ${TODAY} LIMIT ?`).all(...params, limit) as Row[]).map(show)
 
-  // The banner: a few models by their photo, large ones first, never a thumbnail found somewhere.
-  const LARGE = "EXISTS (SELECT 1 FROM model_files f WHERE f.model_id = m.id AND f.thumb = m.cover AND f.size > 60000)"
-  const chosen = pick(LARGE, 8)
-  const heroes = (chosen.length ? chosen : pick("1", 8)).map((m) => ({ ...m, photo_url: m.cover_url ? `${m.cover_url}-l` : null }))
+  // The banner: a few models by their photo, upright and large. An advert as wide as a page never gets there.
+  const GOOD = "s.w BETWEEN s.h * 0.55 AND s.h * 1.12 AND min(s.w, s.h) >= 700"
+  const good = (ids: number[]) => db.prepare(`SELECT ${FIELDS}, s.w, s.h FROM models m JOIN picture_sizes s ON s.thumb = m.cover WHERE m.id IN (${ids.join(",")}) AND ${GOOD} ORDER BY ${TODAY}`).all() as Array<Row & { w: number; h: number }>
+  const ids = (db.prepare(`SELECT m.id FROM models m LEFT JOIN picture_sizes s ON s.thumb = m.cover WHERE ${SHOWN} AND (s.thumb IS NULL OR ${GOOD}) ORDER BY ${TODAY} LIMIT 64`).all() as Array<{ id: number }>).map((r) => r.id)
+  const chosen: Array<Row & { w: number; h: number }> = []
+  const until = Date.now() + 2500
+  for (let i = 0; i < ids.length && chosen.length < 8 && (Date.now() < until || !chosen.length); i += 8) {
+    const some = ids.slice(i, i + 8)
+    await measureModels(some) // does nothing once the robot has been there
+    chosen.push(...good(some))
+  }
+  const heroes = chosen.slice(0, 8).map(({ w, h, ...m }) => ({ ...show(m), photo_url: `${thumbUrl(m.cover)}-l`, ratio: w / h }))
   if (turn) return { heroes, recent: [], shelves: [], universes: [] }
   const categories = db.prepare(`SELECT COALESCE(m.category, '') AS value, COUNT(*) AS count FROM models m WHERE ${SHOWN} GROUP BY 1 ORDER BY 2 DESC`).all() as Array<{ value: string; count: number }>
   return {

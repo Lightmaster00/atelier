@@ -10,6 +10,7 @@ const home = useState<Home | null>("atelier-home", () => null)
 const error = ref("")
 const INKS = ["", "#ff8d7a", "", "#ffd24a", "", "#7fd2ff", "", "#8fe0a2", "#d6c6ff"]
 const about = (m: CardModel) => [m.license === "Original" ? null : m.license, nobody(m.creator) ? null : m.creator].filter(Boolean).join(", ")
+const colour = async (c: string) => { await nextTick(); ground.value = c } // after the page before has given its own back
 onMounted(async () => {
   await nextTick()
   try { home.value = await $fetch<Home>("/api/home") } catch (err: any) { error.value = t("common.failed", { msg: err.statusMessage ?? err.message }) }
@@ -21,7 +22,7 @@ onBeforeUnmount(() => { ground.value = null })
   <p v-if="error" class="panel bad">{{ error }}</p>
   <p v-else-if="!home" class="muted wait">{{ t("common.loading") }}</p>
   <div v-else>
-    <ModelHero v-if="home.heroes.length" :models="home.heroes" @ground="ground = $event" />
+    <ModelHero v-if="home.heroes.length" :models="home.heroes" @ground="colour" />
     <div class="shelves">
       <p v-if="!home.heroes.length && !home.shelves.length" class="blank">{{ t("home.none") }} <NuxtLink :to="{ path: '/', query: { view: 'all' } }">{{ t("home.seeAll") }}</NuxtLink></p>
       <section v-if="home.recent.length">
