@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { CardModel } from "./ModelCard.vue"
-/** Entrance of the library: one model of the day, a shelf per category, the universes in full letters. */
-interface Home { hero: (CardModel & { photo_url: string | null }) | null; recent: CardModel[]; shelves: Array<{ value: string; count: number; models: CardModel[] }>; universes: Array<{ value: string; count: number }> }
+import type { HeroModel } from "./ModelHero.vue"
+/** Entrance of the library: a few models of the day, a shelf per category, the universes in full letters. */
+interface Home { heroes: HeroModel[]; recent: CardModel[]; shelves: Array<{ value: string; count: number; models: CardModel[] }>; universes: Array<{ value: string; count: number }> }
 const { t } = useI18n()
 const { nobody, categoryName } = useLibraryNames()
 const ground = useGround()
@@ -9,11 +10,9 @@ const home = useState<Home | null>("atelier-home", () => null)
 const error = ref("")
 const INKS = ["", "#ff8d7a", "", "#ffd24a", "", "#7fd2ff", "", "#8fe0a2", "#d6c6ff"]
 const about = (m: CardModel) => [m.license === "Original" ? null : m.license, nobody(m.creator) ? null : m.creator].filter(Boolean).join(", ")
-const colour = () => { ground.value = home.value?.hero && !home.value.hero.photo_url ? paintOf(home.value.hero.id).ground : null }
 onMounted(async () => {
   await nextTick()
-  colour()
-  try { home.value = await $fetch<Home>("/api/home"); colour() } catch (err: any) { error.value = t("common.failed", { msg: err.statusMessage ?? err.message }) }
+  try { home.value = await $fetch<Home>("/api/home") } catch (err: any) { error.value = t("common.failed", { msg: err.statusMessage ?? err.message }) }
 })
 onBeforeUnmount(() => { ground.value = null })
 </script>
@@ -22,9 +21,9 @@ onBeforeUnmount(() => { ground.value = null })
   <p v-if="error" class="panel bad">{{ error }}</p>
   <p v-else-if="!home" class="muted wait">{{ t("common.loading") }}</p>
   <div v-else>
-    <ModelHero v-if="home.hero" :key="home.hero.id" :model="home.hero" />
+    <ModelHero v-if="home.heroes.length" :models="home.heroes" @ground="ground = $event" />
     <div class="shelves">
-      <p v-if="!home.hero && !home.shelves.length" class="blank">{{ t("home.none") }} <NuxtLink :to="{ path: '/', query: { view: 'all' } }">{{ t("home.seeAll") }}</NuxtLink></p>
+      <p v-if="!home.heroes.length && !home.shelves.length" class="blank">{{ t("home.none") }} <NuxtLink :to="{ path: '/', query: { view: 'all' } }">{{ t("home.seeAll") }}</NuxtLink></p>
       <section v-if="home.recent.length">
         <header><h2>{{ t("home.recent") }}</h2><NuxtLink :to="{ path: '/', query: { view: 'all', state: 'complete', sort: 'recent' } }">{{ t("home.seeAll") }}</NuxtLink></header>
         <div class="posters"><ModelCard v-for="m in home.recent" :key="m.id" :model="m" :subtitle="about(m)" /></div>
