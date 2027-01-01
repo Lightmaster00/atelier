@@ -83,7 +83,7 @@ const ground = useGround()
   <NuxtPage v-if="bare" />
   <div v-else id="shell" :class="{ over: ground }" :style="ground ? { '--ground': ground } : undefined">
     <header id="bar">
-      <NuxtLink to="/" class="brand">Atelier</NuxtLink>
+      <NuxtLink to="/" class="brand"><AppLogo />Atelier</NuxtLink>
       <nav :aria-label="t('nav.main')">
         <NuxtLink v-for="p in places" :key="p.label" :to="p.links[0]!.to" :class="{ on: inside(p.links) }" :aria-current="inside(p.links) ? 'page' : undefined">
           <AppIcon :name="(p.icon as any)" :size="22" /><span>{{ t(p.label) }}</span><span v-if="p.n" class="n num">{{ p.n.toLocaleString() }}</span>
@@ -117,8 +117,8 @@ const ground = useGround()
 <style scoped>
 #shell { min-height: 100vh; }
 #bar { position: relative; z-index: 20; display: flex; align-items: center; gap: 0.7rem; padding: 1.1rem 3rem; background: var(--ground, transparent); --soft: var(--panel-2); }
-.over #bar { color: #fff; --soft: rgb(0 0 0 / 0.38); }
-.brand { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.045em; margin-right: 1.4rem; }
+.over #bar { color: #fff; --logo: #fff; --logo-hot: #ff8757; --soft: rgb(0 0 0 / 0.38); }
+.brand { display: inline-flex; align-items: center; gap: 0.6rem; font-size: 1.65rem; font-weight: 800; letter-spacing: -0.045em; margin-right: 1.4rem; }
 .brand:hover, #bar a:hover { text-decoration: none; }
 #bar nav { display: flex; gap: 1.7rem; margin-right: auto; }
 #bar nav a { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; font-size: 1.08rem; font-weight: 600; border-block: 3px solid transparent; }

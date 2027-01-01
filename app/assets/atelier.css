@@ -10,6 +10,7 @@
   --accent: #17141a; --on-accent: #fff; --accent-soft: #e4dfe3;
   --ok: #17713f; --warn: #7d5200; --bad: #b3261e;
   --scene: #2f2a35; --scene-text: #fff;
+  --logo: #4b3d8f; --logo-hot: #f2672f;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -17,6 +18,7 @@
   --accent: #f7f3f1; --on-accent: #17141a; --accent-soft: #38323f;
   --ok: #8fe0a2; --warn: #ffd24a; --bad: #ff9a8c;
   --scene: #2f2a35; --scene-text: #fff;
+  --logo: #d6c6ff; --logo-hot: #ff8757;
 }
 
 * { box-sizing: border-box; }

@@ -34,7 +34,7 @@ async function submit() {
 <template>
   <main class="gate">
     <div class="panel">
-      <h1>Atelier</h1>
+      <h1><AppLogo :size="46" />Atelier</h1>
 
       <p v-if="configured === null" class="muted small">{{ t("common.loading") }}</p>
 
@@ -64,5 +64,5 @@ async function submit() {
 <style scoped>
 .gate { max-width: none; min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
 .panel { width: min(25rem, 100%); padding: 2rem; color: var(--text); margin: 0; }
-h1 { font-size: 2.4rem; letter-spacing: -0.04em; margin-bottom: 1.2rem; }
+h1 { display: flex; align-items: center; gap: 0.8rem; font-size: 2.4rem; letter-spacing: -0.04em; margin-bottom: 1.2rem; }
 </style>
