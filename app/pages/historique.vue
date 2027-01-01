@@ -59,10 +59,12 @@ async function uploadGcode(files: FileList | null) {
     if (uploadInput.value) uploadInput.value.value = ""
   }
 }
+const viewing = ref<{ src: string; name: string } | null>(null)
 </script>
 
 <template>
   <main>
+    <PhotoViewer v-if="viewing" :pictures="[viewing]" :start="0" @close="viewing = null" />
     <h1>{{ t("history.title") }}</h1>
 
     <div class="panel">
@@ -89,9 +91,9 @@ async function uploadGcode(files: FileList | null) {
         <tbody>
           <tr v-for="p in prints" :key="p.id">
             <td style="white-space: nowrap">
-              <a v-if="p.photo_path" :href="`/api/prints/${p.id}/photo`" target="_blank" rel="noopener">
+              <button v-if="p.photo_path" class="proof" :aria-label="t('viewer.open')" @click="viewing = { src: `/api/prints/${p.id}/photo`, name: p.model_name ?? p.created_at.slice(0, 10) }">
                 <img :src="`/api/prints/${p.id}/photo`" alt="photo" style="height: 42px; border-radius: var(--r-l)" loading="lazy" />
-              </a>
+              </button>
               <button v-else class="small" @click="pickPhoto(p.id)">{{ t("history.thPhoto") }}</button>
             </td>
             <td>{{ p.created_at.slice(0, 16) }}</td>
@@ -107,3 +109,7 @@ async function uploadGcode(files: FileList | null) {
     </div>
   </main>
 </template>
+
+<style scoped>
+.proof { padding: 0; border: 0; background: none; cursor: zoom-in; }
+</style>

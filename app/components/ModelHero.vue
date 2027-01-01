@@ -48,9 +48,10 @@ function up(e: PointerEvent) {
   from = null
   if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) { swiped = true; turn(dx < 0 ? 1 : -1) }
 }
-function choose(e: MouseEvent, i: number) {
-  if (swiped) { e.preventDefault(); swiped = false; return }
-  if (i !== at.value) { e.preventDefault(); at.value = i; note.value = "" }
+/** A click brings a card to the front; only the button opens a model. */
+function choose(i: number) {
+  if (swiped) { swiped = false; return }
+  if (i !== at.value) { at.value = i; note.value = "" }
 }
 
 const note = ref("")
@@ -63,7 +64,7 @@ async function queue() {
   <section class="hero" :style="paintStyle(paint)" aria-roledescription="carousel" :aria-label="t('hero.label')" @keydown.left="turn(-1)" @keydown.right="turn(1)">
     <div class="words">
       <div aria-live="polite">
-        <h1><NuxtLink :to="`/models/${model.id}`">{{ model.name }}</NuxtLink></h1>
+        <h1>{{ model.name }}</h1>
         <p v-if="about">{{ about }}</p>
       </div>
       <div class="acts">
@@ -78,9 +79,9 @@ async function queue() {
       </div>
     </div>
     <div class="stage" @pointerdown="down" @pointerup="up" @pointercancel="from = null" @dragstart.prevent>
-      <NuxtLink v-for="(m, i) in list" :key="m.id" class="card" :data-place="Math.min(place(i), 4)" :style="look(m, i)" :to="`/models/${m.id}`" tabindex="-1" aria-hidden="true" @click.capture="choose($event, i)">
+      <div v-for="(m, i) in list" :key="m.id" class="card" :data-place="Math.min(place(i), 4)" :style="look(m, i)" aria-hidden="true" @click="choose(i)">
         <img v-if="place(i) <= 4" :src="m.photo_url" alt="" draggable="false" />
-      </NuxtLink>
+      </div>
     </div>
   </section>
 </template>
@@ -90,7 +91,6 @@ async function queue() {
 .words { display: grid; gap: 1.6rem; justify-items: start; padding: 0 2.4rem 0 3rem; }
 .words > div:first-child { display: grid; gap: 0.9rem; min-width: 0; max-width: 100%; }
 h1 { margin: 0; font-size: clamp(2.5rem, 4.6vw, 4.8rem); line-height: 0.96; font-weight: 800; letter-spacing: -0.045em; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0.1em; }
-h1 a { color: inherit; } h1 a:hover { text-decoration: none; }
 p { margin: 0; font-size: 1.2rem; }
 .acts, .turn { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; }
 .turn { gap: 0.6rem; }
@@ -110,7 +110,7 @@ p { margin: 0; font-size: 1.2rem; }
 .card { position: absolute; left: 0; bottom: 0; height: var(--tall); width: calc(var(--tall) * var(--ratio)); border-radius: 24px; overflow: hidden; background: rgb(0 0 0 / 0.35); transform-origin: left bottom; pointer-events: none; opacity: 0; translate: calc(var(--tall) * var(--x) + var(--gap) * var(--gaps)) 0; }
 .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card[data-place="0"] { opacity: 1; pointer-events: auto; }
-.card[data-place="1"], .card[data-place="2"], .card[data-place="3"] { scale: 0.8; opacity: 1; pointer-events: auto; }
+.card[data-place="1"], .card[data-place="2"], .card[data-place="3"] { scale: 0.8; opacity: 1; pointer-events: auto; cursor: pointer; }
 .card[data-place="4"] { scale: 0.8; }
 .card[data-place="-1"] { scale: 0.8; translate: calc(var(--tall) * -0.5) 0; }
 @media (prefers-reduced-motion: no-preference) {
