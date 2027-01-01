@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.15.0 — January 1, 2027
+
+- **The banner is a carousel**: a few models by their photo, each in a card on its own colour. Buttons, arrow keys, a swipe or a click on the next card turn them; “Show others” draws another handful.
+- Browsers drop the icon of the old logo.
+
 ## 0.14.1 — January 1, 2027
 
 - **A logo of its own**: an A printed layer by layer, the last one still hot. In the bar, on the sign-in page, in the tab of the browser, on the phone and in Unraid.
